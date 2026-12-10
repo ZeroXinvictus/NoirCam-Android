@@ -41,7 +41,7 @@ class HardwareCapabilityEngine(private val context: Context) {
         ) ?: CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY
 
         val hwLevelName = when (hwLevelInt) {
-            CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEVEL_3 -> "LEVEL_3"
+            CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
             CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
             CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
             CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
@@ -87,7 +87,7 @@ class HardwareCapabilityEngine(private val context: Context) {
         // 3. Live Photo (Motion Photo) - Requires concurrent Preview + ImageCapture + VideoCapture
         val supportsConcurrentStreams = (
             hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_FULL ||
-                hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEVEL_3 ||
+                hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_3 ||
                 hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED
             ) && supportedQualities.isNotEmpty()
 
@@ -155,7 +155,7 @@ class HardwareCapabilityEngine(private val context: Context) {
 
         val exposureState = cameraInfo.exposureState
         val supportsPro = hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_FULL ||
-            hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEVEL_3 ||
+            hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_3 ||
             hasManualSensor ||
             exposureState.isExposureCompensationSupported
 
