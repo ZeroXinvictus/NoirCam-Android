@@ -22,6 +22,7 @@ import com.noircam.app.domain.model.CapabilityState
 import com.noircam.app.domain.model.DeviceCapabilityReport
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.SensorHardwareSpec
+import com.noircam.app.domain.model.UltraWideSupportType
 import java.util.Locale
 
 class HardwareCapabilityEngine(private val context: Context) {
@@ -29,6 +30,7 @@ class HardwareCapabilityEngine(private val context: Context) {
     @OptIn(ExperimentalCamera2Interop::class)
     fun probeCamera(
         cameraInfo: CameraInfo,
+        allCameraInfos: List<CameraInfo>,
         cameraSelector: CameraSelector,
         extensionsManager: ExtensionsManager?,
         isFrontCamera: Boolean
@@ -46,6 +48,61 @@ class HardwareCapabilityEngine(private val context: Context) {
             CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
             CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
             else -> "LEGACY"
+        }
+
+        // 0. Ultra-Wide 0.5x Detection (Logical Zoom < 0.85x OR Separate Physical Back Lens)
+        val zoomState = cameraInfo.zoomState.value
+        val maxZoom = zoomState?.maxZoomRatio ?: 1.0f
+        val minZoom = zoomState?.minZoomRatio ?: 1.0f
+
+        var ultraWideType = UltraWideSupportType.NONE
+        var ultraWideCameraId: String? = null
+
+        if (!isFrontCamera) {
+            if (minZoom < 0.85f) {
+                ultraWideType = UltraWideSupportType.LOGICAL_ZOOM
+            } else {
+                // Scan all back cameras to find a dedicated Ultra-Wide sensor with shorter focal length
+                val mainFocal = c2Info.getCameraCharacteristic(
+                    CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+                )?.firstOrNull() ?: 4.5f
+
+                var shortestFocal = mainFocal
+                for (info in allCameraInfos) {
+                    val infoC2 = Camera2CameraInfo.from(info)
+                    val facing = infoC2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING)
+                    if (facing != CameraCharacteristics.LENS_FACING_BACK) continue
+                    if (infoC2.cameraId == c2Info.cameraId) continue
+
+                    val focal = infoC2.getCameraCharacteristic(
+                        CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+                    )?.firstOrNull() ?: continue
+
+                    if (focal < shortestFocal && focal <= mainFocal * 0.78f) {
+                        shortestFocal = focal
+                        ultraWideCameraId = infoC2.cameraId
+                    }
+                }
+                if (ultraWideCameraId != null) {
+                    ultraWideType = UltraWideSupportType.DEDICATED_CAMERA_ID
+                }
+            }
+        }
+
+        capabilities[FeatureKey.ULTRAWIDE_0_5X] = when (ultraWideType) {
+            UltraWideSupportType.LOGICAL_ZOOM -> CapabilityState.Unlocked(
+                String.format(Locale.US, "Lensa Ultra-Wide %.1fx tersedia via sistem multi-kamera.", minZoom)
+            )
+            UltraWideSupportType.DEDICATED_CAMERA_ID -> CapabilityState.Unlocked(
+                "Lensa Ultra-Wide 0.5x terdeteksi (Kamera ID $ultraWideCameraId)."
+            )
+            UltraWideSupportType.NONE -> CapabilityState.Locked(
+                if (isFrontCamera) {
+                    "Mode Ultra-Wide 0.5x hanya tersedia pada kamera belakang."
+                } else {
+                    "Perangkat tidak mengekspos lensa Ultra-Wide 0.5x ke Camera2 API."
+                }
+            )
         }
 
         // 1. Video Resolutions via CameraX Recorder VideoCapabilities
@@ -69,22 +126,22 @@ class HardwareCapabilityEngine(private val context: Context) {
         capabilities[FeatureKey.UHD_4K] = if (supportedQualities.contains(Quality.UHD)) {
             CapabilityState.Unlocked("Encoder dan sensor mendukung perekaman 3840x2160 (4K UHD).")
         } else {
-            CapabilityState.Locked("Sensor atau encoder perangkat tidak mendukung perekaman 4K UHD pada lensa ini.")
+            CapabilityState.Locked("Sensor atau encoder tidak mendukung 4K UHD pada lensa ini.")
         }
 
-        // 2. 60 FPS High Frame Rate via Camera2 AE Target FPS Ranges
+        // 2. 60 FPS High Frame Rate
         val fpsRanges = c2Info.getCameraCharacteristic(
             CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES
         )
         val supports60Fps = fpsRanges?.any { it.upper >= 60 } == true
         capabilities[FeatureKey.FPS_60] = if (supports60Fps) {
-            CapabilityState.Unlocked("Rentang frame rate hingga 60 FPS didukung hardware.")
+            CapabilityState.Unlocked("Frame rate hingga 60 fps didukung hardware.")
         } else {
             val maxFps = fpsRanges?.maxOfOrNull { it.upper } ?: 30
-            CapabilityState.Locked("Maksimum frame rate sensor pada lensa ini adalah $maxFps FPS.")
+            CapabilityState.Locked("Maksimum frame rate pada lensa ini adalah $maxFps fps.")
         }
 
-        // 3. Live Photo (Motion Photo) - Requires concurrent Preview + ImageCapture + VideoCapture
+        // 3. Live Photo (3-second Motion Photo)
         val supportsConcurrentStreams = (
             hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_FULL ||
                 hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_3 ||
@@ -92,12 +149,12 @@ class HardwareCapabilityEngine(private val context: Context) {
             ) && supportedQualities.isNotEmpty()
 
         capabilities[FeatureKey.LIVE_PHOTO] = if (supportsConcurrentStreams) {
-            CapabilityState.Unlocked("Mendukung stream simultan Foto + Motion Video (Camera2 $hwLevelName).")
+            CapabilityState.Unlocked("Live Photo 3 detik (Motion Photo) didukung penuh.")
         } else {
-            CapabilityState.Locked("Perangkat $hwLevelName tidak mendukung stream simultan untuk Live Photo.")
+            CapabilityState.Locked("Perangkat $hwLevelName tidak mendukung stream simultan Live Photo.")
         }
 
-        // 4. Video Stabilization (EIS) & Optical Stabilization (OIS)
+        // 4. Stabilization (EIS / OIS / Preview)
         val videoStabModes = c2Info.getCameraCharacteristic(
             CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES
         ) ?: intArrayOf()
@@ -105,9 +162,9 @@ class HardwareCapabilityEngine(private val context: Context) {
             videoStabModes.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
 
         capabilities[FeatureKey.VIDEO_STABILIZATION] = if (hasEis) {
-            CapabilityState.Unlocked("Electronic Image Stabilization (EIS) aktif pada pipeline video.")
+            CapabilityState.Unlocked("Electronic Image Stabilization (EIS) tersedia.")
         } else {
-            CapabilityState.Locked("Driver kamera tidak menyediakan mode Video Stabilization (EIS).")
+            CapabilityState.Locked("Driver kamera tidak menyediakan Video Stabilization (EIS).")
         }
 
         val oisModes = c2Info.getCameraCharacteristic(
@@ -115,38 +172,37 @@ class HardwareCapabilityEngine(private val context: Context) {
         ) ?: intArrayOf()
         val hasOis = oisModes.contains(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)
         capabilities[FeatureKey.OPTICAL_STABILIZATION] = if (hasOis) {
-            CapabilityState.Unlocked("Stabilisasi optik fisik (OIS) terdeteksi pada modul lensa.")
+            CapabilityState.Unlocked("Stabilisasi optik fisik (OIS) terdeteksi.")
         } else {
-            CapabilityState.Locked("Modul lensa tidak memiliki aktuator Optical Image Stabilization (OIS).")
+            CapabilityState.Locked("Modul lensa tidak memiliki aktuator OIS.")
         }
 
-        // 5. Preview Stabilization (CameraX 1.4+)
         val previewCaps = Preview.getPreviewCapabilities(cameraInfo)
         val hasPreviewStab = previewCaps.isStabilizationSupported ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 videoStabModes.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION))
         capabilities[FeatureKey.PREVIEW_STABILIZATION] = if (hasPreviewStab) {
-            CapabilityState.Unlocked("Stabilisasi live viewfinder didukung langsung oleh hardware.")
+            CapabilityState.Unlocked("Stabilisasi viewfinder langsung tersedia.")
         } else {
-            CapabilityState.Locked("Perangkat tidak mendukung Preview Stabilization (butuh dukungan HAL/Android 13+).")
+            CapabilityState.Locked("Preview Stabilization tidak didukung pada perangkat ini.")
         }
 
-        // 6. CameraX Vendor Extensions (HDR & Night Mode)
+        // 5. Vendor Extensions (HDR & Night Mode)
         val hdrAvailable = extensionsManager?.isExtensionAvailable(cameraSelector, ExtensionMode.HDR) == true
         capabilities[FeatureKey.HDR_PHOTO] = if (hdrAvailable) {
-            CapabilityState.Unlocked("Vendor Extension HDR tersedia untuk foto rentang dinamis tinggi.")
+            CapabilityState.Unlocked("Vendor Extension HDR tersedia untuk foto jernih.")
         } else {
-            CapabilityState.Locked("Pabrikan perangkat tidak membuka ekstensi HDR CameraX pada lensa ini.")
+            CapabilityState.Locked("Pabrikan perangkat tidak membuka ekstensi HDR CameraX.")
         }
 
         val nightAvailable = extensionsManager?.isExtensionAvailable(cameraSelector, ExtensionMode.NIGHT) == true
         capabilities[FeatureKey.NIGHT_MODE] = if (nightAvailable) {
-            CapabilityState.Unlocked("Vendor Extension Night Engine tersedia untuk pemotretan minim cahaya.")
+            CapabilityState.Unlocked("Vendor Extension Mode Malam tersedia.")
         } else {
-            CapabilityState.Locked("Ekstensi Night Mode bawaan vendor tidak tersedia pada lensa ini.")
+            CapabilityState.Locked("Ekstensi Mode Malam bawaan vendor tidak tersedia pada lensa ini.")
         }
 
-        // 7. Pro Manual Control & RAW
+        // 6. Pro Manual Control & RAW
         val reqCaps = c2Info.getCameraCharacteristic(
             CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES
         ) ?: intArrayOf()
@@ -160,45 +216,42 @@ class HardwareCapabilityEngine(private val context: Context) {
             exposureState.isExposureCompensationSupported
 
         capabilities[FeatureKey.PRO_MANUAL_CONTROL] = if (supportsPro) {
-            CapabilityState.Unlocked("Kontrol eksposur dan parameter sensor tersedia (Camera2 $hwLevelName).")
+            CapabilityState.Unlocked("Kontrol eksposur dan parameter Pro tersedia ($hwLevelName).")
         } else {
-            CapabilityState.Locked("Hardware level $hwLevelName tidak mendukung kontrol manual kamera.")
+            CapabilityState.Locked("Hardware level $hwLevelName tidak mendukung kontrol Pro.")
         }
 
         capabilities[FeatureKey.RAW_CAPTURE] = if (hasRaw) {
-            CapabilityState.Unlocked("Sensor mendukung pipeline output RAW DNG tanpa kompresi.")
+            CapabilityState.Unlocked("Sensor mendukung output RAW DNG.")
         } else {
-            CapabilityState.Locked("Perangkat tidak mengekspos kapabilitas RAW_SENSOR pada Camera2.")
+            CapabilityState.Locked("Perangkat tidak mengekspos RAW_SENSOR pada Camera2.")
         }
 
-        // 8. Flash Unit
+        // 7. Flash Unit
         capabilities[FeatureKey.FLASH_UNIT] = if (cameraInfo.hasFlashUnit()) {
-            CapabilityState.Unlocked("Modul LED Flash terdeteksi dan siap digunakan.")
+            CapabilityState.Unlocked("LED Flash tersedia.")
         } else {
-            CapabilityState.Locked("Lensa aktif tidak dilengkapi unit LED Flash.")
+            CapabilityState.Locked("Lensa aktif tidak dilengkapi LED Flash.")
         }
 
-        // 9. Zoom Range
-        val zoomState = cameraInfo.zoomState.value
-        val maxZoom = zoomState?.maxZoomRatio ?: 1.0f
-        val minZoom = zoomState?.minZoomRatio ?: 1.0f
+        // 8. Zoom Range
         capabilities[FeatureKey.OPTICAL_ZOOM] = if (maxZoom > 1.2f) {
-            CapabilityState.Unlocked(String.format(Locale.US, "Rentang zoom %.1fx hingga %.1fx tersedia.", minZoom, maxZoom))
+            CapabilityState.Unlocked(String.format(Locale.US, "Rentang zoom %.1fx hingga %.1fx.", minZoom, maxZoom))
         } else {
-            CapabilityState.Locked("Lensa ini tidak mendukung pembesaran zoom dinamis.")
+            CapabilityState.Locked("Lensa tidak mendukung pembesaran zoom.")
         }
 
-        // 10. Gyroscope / Rotation Sensor for Horizon Leveler
+        // 9. Horizon Sensor
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val hasRotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null ||
             sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         capabilities[FeatureKey.GYRO_HORIZON] = if (hasRotationSensor) {
-            CapabilityState.Unlocked("Sensor orientasi aktif untuk garis bantu horizon stabil.")
+            CapabilityState.Unlocked("Sensor orientasi aktif untuk garis bantu horizon.")
         } else {
-            CapabilityState.Locked("Perangkat tidak memiliki sensor akselerometer atau giroskop.")
+            CapabilityState.Locked("Sensor akselerometer tidak tersedia.")
         }
 
-        // Sensor Technical Specs
+        // Sensor Specs
         val pixelArray = c2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
         val mpText = if (pixelArray != null) {
             val mp = (pixelArray.width.toLong() * pixelArray.height.toLong()) / 1_000_000.0
@@ -221,7 +274,7 @@ class HardwareCapabilityEngine(private val context: Context) {
 
         val spec = SensorHardwareSpec(
             cameraId = c2Info.cameraId,
-            lensFacingLabel = if (isFrontCamera) "FRONT" else "BACK",
+            lensFacingLabel = if (isFrontCamera) "Depan" else "Belakang",
             hardwareLevel = hwLevelName,
             megapixels = mpText,
             aperture = apertureText,
@@ -229,7 +282,9 @@ class HardwareCapabilityEngine(private val context: Context) {
             maxZoomRatio = maxZoom,
             minZoomRatio = minZoom,
             exposureRange = expRange,
-            exposureStep = exposureState.exposureCompensationStep.toFloat()
+            exposureStep = exposureState.exposureCompensationStep.toFloat(),
+            ultraWideSupportType = ultraWideType,
+            ultraWideCameraId = ultraWideCameraId
         )
 
         return DeviceCapabilityReport(

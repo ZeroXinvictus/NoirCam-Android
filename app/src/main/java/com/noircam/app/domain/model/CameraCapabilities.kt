@@ -3,21 +3,22 @@ package com.noircam.app.domain.model
 import androidx.camera.video.Quality
 
 enum class FeatureKey(val title: String, val shortLabel: String) {
-    HD_720P("HD 720p Video", "720P"),
-    FHD_1080P("Full HD 1080p Video", "1080P"),
+    ULTRAWIDE_0_5X("Ultra-Wide 0.5x Lens", "0.5x"),
+    HD_720P("HD 720p Video", "720p"),
+    FHD_1080P("Full HD 1080p Video", "1080p"),
     UHD_4K("Ultra HD 4K Video", "4K"),
-    FPS_60("60 FPS High Frame Rate", "60FPS"),
-    LIVE_PHOTO("Live Photo (Motion Photo)", "LIVE"),
-    VIDEO_STABILIZATION("Electronic Stabilization (EIS)", "EIS"),
+    FPS_60("60 FPS Video", "60 fps"),
+    LIVE_PHOTO("Live Photo (3s Motion)", "Live"),
+    VIDEO_STABILIZATION("Video Stabilization (EIS)", "EIS"),
     OPTICAL_STABILIZATION("Optical Stabilization (OIS)", "OIS"),
-    PREVIEW_STABILIZATION("Live Preview Stabilization", "PREV-STAB"),
-    HDR_PHOTO("Hardware HDR Processing", "HDR"),
-    NIGHT_MODE("Hardware Night Engine", "NIGHT"),
-    PRO_MANUAL_CONTROL("Pro Exposure & Sensor Control", "PRO"),
-    RAW_CAPTURE("RAW DNG Sensor Output", "RAW"),
-    FLASH_UNIT("LED Flash Module", "FLASH"),
-    OPTICAL_ZOOM("Extended Zoom Range", "ZOOM"),
-    GYRO_HORIZON("Gyroscope Horizon Leveler", "LEVEL")
+    PREVIEW_STABILIZATION("Preview Stabilization", "Preview"),
+    HDR_PHOTO("Hardware HDR", "HDR"),
+    NIGHT_MODE("Night Mode", "Night"),
+    PRO_MANUAL_CONTROL("Pro Exposure Control", "Pro"),
+    RAW_CAPTURE("RAW DNG Output", "RAW"),
+    FLASH_UNIT("LED Flash", "Flash"),
+    OPTICAL_ZOOM("Extended Zoom", "Zoom"),
+    GYRO_HORIZON("Horizon Level", "Level")
 }
 
 sealed interface CapabilityState {
@@ -33,26 +34,27 @@ enum class VideoResolution(
     val featureKey: FeatureKey,
     val cameraXQuality: Quality
 ) {
-    HD("720P", FeatureKey.HD_720P, Quality.HD),
-    FHD("1080P", FeatureKey.FHD_1080P, Quality.FHD),
+    HD("720p", FeatureKey.HD_720P, Quality.HD),
+    FHD("1080p", FeatureKey.FHD_1080P, Quality.FHD),
     UHD_4K("4K", FeatureKey.UHD_4K, Quality.UHD)
 }
 
 enum class FrameRateOption(val fps: Int, val label: String) {
-    FPS_30(30, "30FPS"),
-    FPS_60(60, "60FPS")
+    FPS_30(30, "30 fps"),
+    FPS_60(60, "60 fps")
 }
 
 enum class CaptureMode(val label: String) {
-    PHOTO("PHOTO"),
-    VIDEO("VIDEO"),
-    PRO("PRO")
+    NIGHT("Malam"),
+    VIDEO("Video"),
+    PHOTO("Foto"),
+    PRO("Pro")
 }
 
 enum class FlashOption(val label: String) {
-    OFF("OFF"),
-    AUTO("AUTO"),
-    ON("ON")
+    OFF("Off"),
+    AUTO("Auto"),
+    ON("On")
 }
 
 enum class AspectRatioOption(val label: String) {
@@ -60,9 +62,15 @@ enum class AspectRatioOption(val label: String) {
     RATIO_16_9("16:9")
 }
 
+enum class UltraWideSupportType {
+    NONE,
+    LOGICAL_ZOOM,
+    DEDICATED_CAMERA_ID
+}
+
 data class SensorHardwareSpec(
     val cameraId: String = "N/A",
-    val lensFacingLabel: String = "BACK",
+    val lensFacingLabel: String = "Belakang",
     val hardwareLevel: String = "UNKNOWN",
     val megapixels: String = "N/A",
     val aperture: String = "N/A",
@@ -70,7 +78,9 @@ data class SensorHardwareSpec(
     val maxZoomRatio: Float = 1.0f,
     val minZoomRatio: Float = 1.0f,
     val exposureRange: IntRange = 0..0,
-    val exposureStep: Float = 0f
+    val exposureStep: Float = 0f,
+    val ultraWideSupportType: UltraWideSupportType = UltraWideSupportType.NONE,
+    val ultraWideCameraId: String? = null
 )
 
 data class DeviceCapabilityReport(

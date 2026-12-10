@@ -1,6 +1,8 @@
 package com.noircam.app.presentation.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -15,8 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -25,16 +33,40 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.FocusPointUi
-import com.noircam.app.presentation.theme.MonoTechnicalStyle
 import com.noircam.app.presentation.theme.NoirPalette
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
+fun ShutterFlashOverlay(flashTick: Long) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(flashTick) {
+        if (flashTick > 0L) {
+            visible = true
+            delay(90)
+            visible = false
+        }
+    }
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 0.45f else 0f,
+        animationSpec = tween(durationMillis = 120),
+        label = "shutterFlashAlpha"
+    )
+    if (alpha > 0.01f) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = alpha))
+        )
+    }
+}
+
+@Composable
 fun RuleOfThirdsGridOverlay(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.fillMaxSize()) {
-        val stroke = 0.8.dp.toPx()
-        val lineColor = Color.White.copy(alpha = 0.16f)
+        val stroke = 0.75.dp.toPx()
+        val lineColor = Color.White.copy(alpha = 0.22f)
 
         val thirdW = size.width / 3f
         val thirdH = size.height / 3f
@@ -56,24 +88,21 @@ fun HorizonStabilizerOverlay(
         val centerX = size.width / 2f
         val centerY = size.height / 2f
         val guideColor = if (isAligned) {
-            NoirPalette.LevelAligned.copy(alpha = 0.9f)
+            NoirPalette.CameraAccent.copy(alpha = 0.92f)
         } else {
-            NoirPalette.TextSecondary.copy(alpha = 0.45f)
+            Color.White.copy(alpha = 0.42f)
         }
 
-        // Fixed outer reference ticks
-        val tickStart = 58.dp.toPx()
-        val tickEnd = 74.dp.toPx()
-        val stroke = if (isAligned) 1.6.dp.toPx() else 1.1.dp.toPx()
+        val tickStart = 52.dp.toPx()
+        val tickEnd = 68.dp.toPx()
+        val stroke = if (isAligned) 1.8.dp.toPx() else 1.2.dp.toPx()
 
         drawLine(guideColor, Offset(centerX - tickEnd, centerY), Offset(centerX - tickStart, centerY), stroke)
         drawLine(guideColor, Offset(centerX + tickStart, centerY), Offset(centerX + tickEnd, centerY), stroke)
 
-        // Rotating inner horizon bar
         rotate(degrees = -rollDegrees, pivot = Offset(centerX, centerY)) {
-            val halfSpan = 42.dp.toPx()
+            val halfSpan = 36.dp.toPx()
             drawLine(guideColor, Offset(centerX - halfSpan, centerY), Offset(centerX + halfSpan, centerY), stroke)
-            drawCircle(guideColor, radius = 2.dp.toPx(), center = Offset(centerX, centerY))
         }
     }
 }
@@ -81,18 +110,56 @@ fun HorizonStabilizerOverlay(
 @Composable
 fun FocusReticleOverlay(focusPoint: FocusPointUi?) {
     if (focusPoint == null) return
-    val sizePx = 64
     Box(
         modifier = Modifier
             .offset {
                 IntOffset(
-                    x = (focusPoint.x - sizePx * 1.5f).roundToInt(),
-                    y = (focusPoint.y - sizePx * 1.5f).roundToInt()
+                    x = (focusPoint.x - 95f).roundToInt(),
+                    y = (focusPoint.y - 95f).roundToInt()
                 )
             }
-            .size(64.dp)
-            .border(1.2.dp, NoirPalette.TextPrimary.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-    )
+            .size(68.dp)
+            .border(1.5.dp, NoirPalette.CameraAccent, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(NoirPalette.CameraAccent, CircleShape)
+        )
+    }
+}
+
+@Composable
+fun LiveCaptureIndicatorBadge(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .background(NoirPalette.CameraAccent, RoundedCornerShape(999.dp))
+                .padding(horizontal = 14.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(NoirPalette.Background, CircleShape)
+            )
+            Text(
+                text = "LIVE",
+                style = MaterialTheme.typography.labelMedium,
+                color = NoirPalette.Background
+            )
+        }
+    }
 }
 
 @Composable
@@ -106,21 +173,20 @@ fun RecordingTimerBadge(
 
     Row(
         modifier = modifier
-            .background(NoirPalette.SurfacePill, RoundedCornerShape(999.dp))
-            .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(999.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(NoirPalette.RecordRed, RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
-                .background(NoirPalette.RecordRed, CircleShape)
+                .size(6.dp)
+                .background(Color.White, CircleShape)
         )
         Text(
-            text = "REC $formatted",
-            style = MonoTechnicalStyle,
-            color = NoirPalette.TextPrimary
+            text = formatted,
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White
         )
     }
 }
@@ -138,13 +204,13 @@ fun StatusBannerOverlay(
     ) {
         Box(
             modifier = Modifier
-                .background(NoirPalette.Surface.copy(alpha = 0.94f), RoundedCornerShape(8.dp))
-                .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(8.dp))
-                .padding(horizontal = 14.dp, vertical = 9.dp)
+                .background(NoirPalette.DeckBackground, RoundedCornerShape(999.dp))
+                .border(0.8.dp, NoirPalette.BorderHairline, RoundedCornerShape(999.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
                 text = message.orEmpty(),
-                style = MonoTechnicalStyle,
+                style = MaterialTheme.typography.labelMedium,
                 color = NoirPalette.TextPrimary
             )
         }

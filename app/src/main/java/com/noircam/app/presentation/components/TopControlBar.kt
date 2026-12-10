@@ -1,40 +1,40 @@
 package com.noircam.app.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FlashAuto
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
-import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.MotionPhotosOff
 import androidx.compose.material.icons.outlined.MotionPhotosOn
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoStable
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
-import com.noircam.app.presentation.theme.MonoTechnicalStyle
 import com.noircam.app.presentation.theme.NoirPalette
 
 @Composable
@@ -43,7 +43,6 @@ fun TopControlBar(
     onCycleFlash: () -> Unit,
     onToggleLivePhoto: () -> Unit,
     onToggleStabilization: () -> Unit,
-    onToggleGrid: () -> Unit,
     onOpenFeatureSheet: () -> Unit,
     onOpenInspectorSheet: () -> Unit,
     modifier: Modifier = Modifier
@@ -61,172 +60,127 @@ fun TopControlBar(
         FlashOption.ON -> Icons.Outlined.FlashOn
     }
 
-    val qualityLabel = if (state.captureMode == CaptureMode.VIDEO) {
-        "${state.selectedResolution.label} ${state.selectedFrameRate.fps}"
+    val qualityText = if (state.captureMode == CaptureMode.VIDEO) {
+        "${state.selectedResolution.label} · ${state.selectedFrameRate.fps}"
     } else {
-        if (state.highQualityPhoto) "HD ${state.aspectRatio.label}" else "FAST ${state.aspectRatio.label}"
+        if (state.highQualityPhoto) "HD · ${state.aspectRatio.label}" else state.aspectRatio.label
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.42f))
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left: Quality / Resolution / Lock-Unlock Controls Trigger
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(NoirPalette.SurfacePill)
-                .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(8.dp))
-                .clickable(onClick = onOpenFeatureSheet)
-                .padding(horizontal = 9.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Tune,
-                contentDescription = "Feature Controls",
-                tint = NoirPalette.TextPrimary,
-                modifier = Modifier.size(14.dp)
+        // 1. Flash
+        CameraTopCircleButton(
+            icon = if (flashUnlocked) flashIcon else Icons.Outlined.Lock,
+            contentDescription = "Flash",
+            isHighlighted = state.flashOption != FlashOption.OFF && flashUnlocked,
+            isLocked = !flashUnlocked,
+            onClick = onCycleFlash
+        )
+
+        // 2. Live Photo (iPhone-style concentric circle icon in Photo mode) or Stabilization
+        if (state.captureMode == CaptureMode.PHOTO) {
+            CameraTopCircleButton(
+                icon = when {
+                    !liveUnlocked -> Icons.Outlined.Lock
+                    state.livePhotoEnabled -> Icons.Outlined.MotionPhotosOn
+                    else -> Icons.Outlined.MotionPhotosOff
+                },
+                contentDescription = "Live Photo",
+                isHighlighted = state.livePhotoEnabled && liveUnlocked,
+                isLocked = !liveUnlocked,
+                onClick = onToggleLivePhoto
             )
-            Spacer(modifier = Modifier.width(5.dp))
+        } else {
+            CameraTopCircleButton(
+                icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
+                contentDescription = "Stabilisasi",
+                isHighlighted = state.stabilizationEnabled && stabUnlocked,
+                isLocked = !stabUnlocked,
+                onClick = onToggleStabilization
+            )
+        }
+
+        // 3. Center Quality / Aspect Ratio Pill (Opens Settings Sheet)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(NoirPalette.SurfacePill)
+                .clickable(onClick = onOpenFeatureSheet)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                text = qualityLabel,
-                style = MonoTechnicalStyle,
+                text = qualityText,
+                style = MaterialTheme.typography.labelMedium,
                 color = NoirPalette.TextPrimary
             )
         }
 
-        // Right: Live Photo (in Photo mode), Stabilization, Flash, Grid, Hardware Inspector
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (state.captureMode == CaptureMode.PHOTO) {
-                MinimalPillToggle(
-                    icon = if (liveUnlocked) Icons.Outlined.MotionPhotosOn else Icons.Outlined.Lock,
-                    label = "LIVE",
-                    isActive = state.livePhotoEnabled && liveUnlocked,
-                    isLocked = !liveUnlocked,
-                    onClick = onToggleLivePhoto
-                )
-            }
-
-            MinimalPillToggle(
+        // 4. Stabilization (in Photo mode) or Hardware Inspector
+        if (state.captureMode == CaptureMode.PHOTO) {
+            CameraTopCircleButton(
                 icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
-                label = "STAB",
-                isActive = state.stabilizationEnabled && stabUnlocked,
+                contentDescription = "Stabilisasi",
+                isHighlighted = state.stabilizationEnabled && stabUnlocked,
                 isLocked = !stabUnlocked,
                 onClick = onToggleStabilization
             )
-
-            MinimalIconPill(
-                icon = if (flashUnlocked) flashIcon else Icons.Outlined.Lock,
-                contentDescription = "Flash",
-                isActive = state.flashOption != FlashOption.OFF && flashUnlocked,
-                isLocked = !flashUnlocked,
-                onClick = onCycleFlash
-            )
-
-            MinimalIconPill(
-                icon = Icons.Outlined.GridOn,
-                contentDescription = "Grid",
-                isActive = state.gridEnabled,
-                isLocked = false,
-                onClick = onToggleGrid
-            )
-
-            MinimalIconPill(
-                icon = Icons.Outlined.Memory,
-                contentDescription = "Hardware Inspector",
-                isActive = false,
+        } else {
+            CameraTopCircleButton(
+                icon = Icons.Outlined.Info,
+                contentDescription = "Status Hardware",
+                isHighlighted = false,
                 isLocked = false,
                 onClick = onOpenInspectorSheet
             )
         }
-    }
-}
 
-@Composable
-private fun MinimalPillToggle(
-    icon: ImageVector,
-    label: String,
-    isActive: Boolean,
-    isLocked: Boolean,
-    onClick: () -> Unit
-) {
-    val bg = when {
-        isLocked -> NoirPalette.LockedSurface
-        isActive -> NoirPalette.TextPrimary
-        else -> NoirPalette.SurfacePill
-    }
-    val fg = when {
-        isLocked -> NoirPalette.LockedText
-        isActive -> NoirPalette.Background
-        else -> NoirPalette.TextSecondary
-    }
-    val border = if (isLocked) NoirPalette.LockedBorder else NoirPalette.BorderHairline
-
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = fg,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label,
-            style = MonoTechnicalStyle,
-            color = fg
+        // 5. Settings Gear / Hardware Audit
+        CameraTopCircleButton(
+            icon = Icons.Outlined.Settings,
+            contentDescription = "Pengaturan Kamera",
+            isHighlighted = false,
+            isLocked = false,
+            onClick = onOpenFeatureSheet
         )
     }
 }
 
 @Composable
-private fun MinimalIconPill(
+private fun CameraTopCircleButton(
     icon: ImageVector,
     contentDescription: String,
-    isActive: Boolean,
+    isHighlighted: Boolean,
     isLocked: Boolean,
     onClick: () -> Unit
 ) {
-    val bg = when {
-        isLocked -> NoirPalette.LockedSurface
-        isActive -> NoirPalette.TextPrimary
-        else -> NoirPalette.SurfacePill
-    }
-    val fg = when {
+    val tint = when {
         isLocked -> NoirPalette.LockedText
-        isActive -> NoirPalette.Background
+        isHighlighted -> NoirPalette.CameraAccent
         else -> NoirPalette.TextPrimary
     }
-    val border = if (isLocked) NoirPalette.LockedBorder else NoirPalette.BorderHairline
+    val bg = if (isHighlighted) NoirPalette.CameraAccentSoft else Color.Transparent
 
-    Row(
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .size(40.dp)
+            .clip(CircleShape)
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(7.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = fg,
-            modifier = Modifier.size(15.dp)
+            tint = tint,
+            modifier = Modifier.size(22.dp)
         )
     }
 }

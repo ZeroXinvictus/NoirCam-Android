@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -32,7 +35,6 @@ import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FrameRateOption
 import com.noircam.app.domain.model.VideoResolution
-import com.noircam.app.presentation.theme.MonoTechnicalStyle
 import com.noircam.app.presentation.theme.NoirPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,10 +47,11 @@ fun FeatureControlSheet(
     onToggleLivePhoto: () -> Unit,
     onToggleStabilization: () -> Unit,
     onToggleHdr: () -> Unit,
-    onToggleNightMode: () -> Unit,
     onToggleHighQualityPhoto: () -> Unit,
     onToggleAspectRatio: () -> Unit,
-    onToggleHorizonLevel: () -> Unit
+    onToggleGrid: () -> Unit,
+    onToggleHorizonLevel: () -> Unit,
+    onOpenInspector: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val report = state.capabilityReport
@@ -58,39 +61,69 @@ fun FeatureControlSheet(
         sheetState = sheetState,
         containerColor = NoirPalette.Surface,
         contentColor = NoirPalette.TextPrimary,
-        dragHandle = null
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 22.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            Text(
-                text = "CAMERA SYSTEM CONTROLS",
-                style = MonoTechnicalStyle,
-                color = NoirPalette.TextSecondary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Fitur otomatis terbuka (UNLOCKED) atau terkunci (LOCKED) sesuai dukungan hardware perangkat.",
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                color = NoirPalette.TextMuted
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 1. Video Resolution Selector (720P / 1080P / 4K)
-            SectionLabel("VIDEO RESOLUTION")
-            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Pengaturan Kamera",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NoirPalette.TextPrimary
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(NoirPalette.SurfaceCard)
+                        .clickable {
+                            onDismiss()
+                            onOpenInspector()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Memory,
+                        contentDescription = "Info Hardware",
+                        tint = NoirPalette.CameraAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${report.unlockedCount}/${report.totalCount} Aktif",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NoirPalette.TextPrimary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Fitur menyesuaikan hardware HP secara otomatis. Ikon gembok menandakan sensor tidak mendukung.",
+                style = MaterialTheme.typography.bodySmall,
+                color = NoirPalette.TextSecondary
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            SectionHeader("Resolusi Video")
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 VideoResolution.entries.forEach { res ->
                     val unlocked = report.isUnlocked(res.featureKey)
                     val selected = state.selectedResolution == res && unlocked
-                    CapabilityOptionTile(
+                    OptionCard(
                         label = res.label,
                         isSelected = selected,
                         isUnlocked = unlocked,
@@ -102,17 +135,16 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 2. Frame Rate Selector (30FPS / 60FPS)
-            SectionLabel("TARGET FRAME RATE")
-            Spacer(modifier = Modifier.height(8.dp))
+            SectionHeader("Frame Rate Video")
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FrameRateOption.entries.forEach { fps ->
                     val unlocked = fps == FrameRateOption.FPS_30 || report.isUnlocked(FeatureKey.FPS_60)
                     val selected = state.selectedFrameRate == fps && unlocked
-                    CapabilityOptionTile(
+                    OptionCard(
                         label = fps.label,
                         isSelected = selected,
                         isUnlocked = unlocked,
@@ -122,18 +154,41 @@ fun FeatureControlSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // 3. Live Photo, Stabilization & Optics
-            SectionLabel("STABILIZATION, LIVE PHOTO & PROCESSING")
-            Spacer(modifier = Modifier.height(8.dp))
+            SectionHeader("Kualitas Foto & Rasio")
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OptionCard(
+                    label = if (state.highQualityPhoto) "Foto HD Penuh" else "Shutter Cepat",
+                    isSelected = state.highQualityPhoto,
+                    isUnlocked = true,
+                    onClick = onToggleHighQualityPhoto,
+                    modifier = Modifier.weight(1f)
+                )
+                OptionCard(
+                    label = "Rasio ${state.aspectRatio.label}",
+                    isSelected = true,
+                    isUnlocked = true,
+                    onClick = onToggleAspectRatio,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-            CapabilityToggleRow(
-                title = "Live Photo (Motion Photo)",
+            Spacer(modifier = Modifier.height(18.dp))
+
+            SectionHeader("Fitur Kamera")
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FeatureSwitchCard(
+                title = "Live Photo (3 Detik)",
                 subtitle = if (report.isUnlocked(FeatureKey.LIVE_PHOTO)) {
-                    "Simpan foto HD + klip gerak 2.2 detik (Google Motion Photo)"
+                    "Simpan foto HD dan klip gerak 3 detik ala iPhone"
                 } else {
-                    "Hardware tidak mendukung stream simultan untuk Live Photo"
+                    "Hardware tidak mendukung stream simultan Live Photo"
                 },
                 isEnabled = state.livePhotoEnabled,
                 isUnlocked = report.isUnlocked(FeatureKey.LIVE_PHOTO),
@@ -146,19 +201,15 @@ fun FeatureControlSheet(
                 report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION) ||
                 report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)
 
-            CapabilityToggleRow(
-                title = "Hardware Stabilization (EIS / OIS)",
+            FeatureSwitchCard(
+                title = "Stabilisasi Kamera (OIS / EIS)",
                 subtitle = buildString {
                     val modes = buildList {
                         if (report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)) add("OIS")
                         if (report.isUnlocked(FeatureKey.VIDEO_STABILIZATION)) add("EIS")
-                        if (report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)) add("PREVIEW")
+                        if (report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)) add("Preview")
                     }
-                    if (modes.isEmpty()) {
-                        append("Tidak didukung hardware sensor aktif")
-                    } else {
-                        append("Aktif: ${modes.joinToString(" + ")}")
-                    }
+                    append(if (modes.isEmpty()) "Tidak didukung sensor aktif" else "Aktif: ${modes.joinToString(", ")}")
                 },
                 isEnabled = state.stabilizationEnabled && anyStabUnlocked,
                 isUnlocked = anyStabUnlocked,
@@ -167,12 +218,12 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            CapabilityToggleRow(
-                title = "Hardware HDR Photo",
+            FeatureSwitchCard(
+                title = "Hardware HDR",
                 subtitle = if (report.isUnlocked(FeatureKey.HDR_PHOTO)) {
-                    "Rentang dinamis tinggi via CameraX Vendor Extension"
+                    "Rentang dinamis tinggi untuk detail terang dan bayangan"
                 } else {
-                    "Ekstensi HDR tidak dibuka oleh perangkat"
+                    "Ekstensi HDR tidak tersedia di lensa ini"
                 },
                 isEnabled = state.hdrEnabled,
                 isUnlocked = report.isUnlocked(FeatureKey.HDR_PHOTO),
@@ -181,73 +232,44 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            CapabilityToggleRow(
-                title = "Hardware Night Engine",
-                subtitle = if (report.isUnlocked(FeatureKey.NIGHT_MODE)) {
-                    "Pemrosesan multi-frame minim cahaya"
-                } else {
-                    "Ekstensi Night Mode tidak tersedia di lensa ini"
-                },
-                isEnabled = state.nightModeEnabled,
-                isUnlocked = report.isUnlocked(FeatureKey.NIGHT_MODE),
-                onClick = onToggleNightMode
+            FeatureSwitchCard(
+                title = "Grid Komposisi (3x3)",
+                subtitle = "Garis bantu framing untuk foto lebih rapi",
+                isEnabled = state.gridEnabled,
+                isUnlocked = true,
+                onClick = onToggleGrid
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            CapabilityToggleRow(
-                title = "Gyroscope Horizon Leveler",
+            FeatureSwitchCard(
+                title = "Garis Horizon Stabilizer",
                 subtitle = if (report.isUnlocked(FeatureKey.GYRO_HORIZON)) {
-                    "Garis bantu presisi kemiringan viewfinder"
+                    "Penunjuk kemiringan presisi di tengah layar"
                 } else {
-                    "Sensor akselerometer tidak tersedia"
+                    "Sensor orientasi tidak tersedia"
                 },
                 isEnabled = state.horizonLevelEnabled,
                 isUnlocked = report.isUnlocked(FeatureKey.GYRO_HORIZON),
                 onClick = onToggleHorizonLevel
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 4. Photo Pipeline Settings
-            SectionLabel("PHOTO PIPELINE")
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CapabilityOptionTile(
-                    label = if (state.highQualityPhoto) "HD QUALITY" else "FAST SHUTTER",
-                    isSelected = state.highQualityPhoto,
-                    isUnlocked = true,
-                    onClick = onToggleHighQualityPhoto,
-                    modifier = Modifier.weight(1f)
-                )
-                CapabilityOptionTile(
-                    label = "RATIO ${state.aspectRatio.label}",
-                    isSelected = true,
-                    isUnlocked = true,
-                    onClick = onToggleAspectRatio,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionHeader(text: String) {
     Text(
         text = text,
-        style = MonoTechnicalStyle,
-        color = NoirPalette.TextSecondary
+        style = MaterialTheme.typography.titleMedium,
+        color = NoirPalette.TextPrimary
     )
 }
 
 @Composable
-private fun CapabilityOptionTile(
+private fun OptionCard(
     label: String,
     isSelected: Boolean,
     isUnlocked: Boolean,
@@ -256,104 +278,115 @@ private fun CapabilityOptionTile(
 ) {
     val bg = when {
         !isUnlocked -> NoirPalette.LockedSurface
-        isSelected -> NoirPalette.TextPrimary
-        else -> NoirPalette.SurfaceElevated
+        isSelected -> NoirPalette.CameraAccent
+        else -> NoirPalette.SurfaceCard
     }
     val fg = when {
         !isUnlocked -> NoirPalette.LockedText
         isSelected -> NoirPalette.Background
         else -> NoirPalette.TextPrimary
     }
-    val border = if (!isUnlocked) NoirPalette.LockedBorder else NoirPalette.BorderHairline
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = if (isUnlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-            contentDescription = if (isUnlocked) "Unlocked" else "Locked",
-            tint = fg,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
+        if (!isUnlocked) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = "Terkunci",
+                tint = fg,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         Text(
             text = label,
-            style = MonoTechnicalStyle,
+            style = MaterialTheme.typography.labelLarge,
             color = fg
         )
     }
 }
 
 @Composable
-private fun CapabilityToggleRow(
+private fun FeatureSwitchCard(
     title: String,
     subtitle: String,
     isEnabled: Boolean,
     isUnlocked: Boolean,
     onClick: () -> Unit
 ) {
-    val bg = if (isUnlocked) NoirPalette.SurfaceElevated else NoirPalette.LockedSurface
-    val border = if (isEnabled && isUnlocked) NoirPalette.TextPrimary else NoirPalette.BorderHairline
+    val bg = if (isUnlocked) NoirPalette.SurfaceCard else NoirPalette.LockedSurface
+    val borderColor = if (isEnabled && isUnlocked) NoirPalette.CameraAccent else NoirPalette.BorderHairline
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium,
                 color = if (isUnlocked) NoirPalette.TextPrimary else NoirPalette.LockedText
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                color = NoirPalette.TextMuted
+                style = MaterialTheme.typography.bodySmall,
+                color = NoirPalette.TextSecondary
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(
+                    when {
+                        !isUnlocked -> NoirPalette.Background
+                        isEnabled -> NoirPalette.CameraAccent
+                        else -> NoirPalette.Surface
+                    }
+                )
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            Icon(
-                imageVector = if (isUnlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-                contentDescription = if (isUnlocked) "Unlocked" else "Locked",
-                tint = when {
-                    !isUnlocked -> NoirPalette.LockedText
-                    isEnabled -> NoirPalette.UnlockedDot
-                    else -> NoirPalette.TextSecondary
-                },
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = when {
-                    !isUnlocked -> "LOCKED"
-                    isEnabled -> "ON"
-                    else -> "OFF"
-                },
-                style = MonoTechnicalStyle,
-                color = when {
-                    !isUnlocked -> NoirPalette.LockedText
-                    isEnabled -> NoirPalette.TextPrimary
-                    else -> NoirPalette.TextSecondary
-                }
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isUnlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                    contentDescription = if (isUnlocked) "Terbuka" else "Terkunci",
+                    tint = when {
+                        !isUnlocked -> NoirPalette.LockedText
+                        isEnabled -> NoirPalette.Background
+                        else -> NoirPalette.TextSecondary
+                    },
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = when {
+                        !isUnlocked -> "Terkunci"
+                        isEnabled -> "Aktif"
+                        else -> "Mati"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        !isUnlocked -> NoirPalette.LockedText
+                        isEnabled -> NoirPalette.Background
+                        else -> NoirPalette.TextSecondary
+                    }
+                )
+            }
         }
     }
 }

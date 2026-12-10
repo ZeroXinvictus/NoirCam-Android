@@ -1,7 +1,6 @@
 package com.noircam.app.presentation.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.noircam.app.presentation.theme.MonoTechnicalStyle
 import com.noircam.app.presentation.theme.NoirPalette
 
 @Composable
@@ -40,49 +39,48 @@ fun PermissionScreen(
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(NoirPalette.SurfaceElevated)
-                .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(16.dp)),
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(NoirPalette.SurfaceCard),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.PhotoCamera,
-                contentDescription = "Camera Access",
-                tint = NoirPalette.TextPrimary,
-                modifier = Modifier.size(28.dp)
+                contentDescription = "Akses Kamera",
+                tint = NoirPalette.CameraAccent,
+                modifier = Modifier.size(32.dp)
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         Text(
-            text = "NOIRCAM SYSTEM ACCESS",
-            style = MonoTechnicalStyle,
+            text = "Izin Akses NoirCam",
+            style = MaterialTheme.typography.titleLarge,
             color = NoirPalette.TextPrimary
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
         Text(
-            text = "Izinkan akses kamera dan mikrofon untuk mendeteksi kapabilitas sensor (4K, EIS, OIS, HDR) serta mulai mengambil foto dan video.",
+            text = "Izinkan akses kamera dan mikrofon untuk mendeteksi fitur perangkat (0.5x, 4K, Live Photo, OIS/EIS, Mode Malam) serta mulai mengambil foto dan video.",
             style = MaterialTheme.typography.bodyMedium,
             color = NoirPalette.TextSecondary,
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(NoirPalette.TextPrimary)
+                .clip(RoundedCornerShape(999.dp))
+                .background(NoirPalette.CameraAccent)
                 .clickable(onClick = onRequestPermission)
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(horizontal = 28.dp, vertical = 14.dp)
         ) {
             Text(
-                text = "GRANT ACCESS",
-                style = MonoTechnicalStyle,
+                text = "Izinkan Kamera",
+                style = MaterialTheme.typography.labelLarge,
                 color = NoirPalette.Background
             )
         }

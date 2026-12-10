@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Range
 import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
@@ -22,6 +23,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -44,6 +46,7 @@ import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.DeviceCapabilityReport
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
+import com.noircam.app.domain.model.UltraWideSupportType
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -91,13 +94,13 @@ class CameraController(
     ) {
         val provider = cameraProvider ?: return
 
-        val baseSelector = if (state.isFrontCamera) {
+        val mainBaseSelector = if (state.isFrontCamera) {
             CameraSelector.DEFAULT_FRONT_CAMERA
         } else {
             CameraSelector.DEFAULT_BACK_CAMERA
         }
 
-        if (!provider.hasCamera(baseSelector)) {
+        if (!provider.hasCamera(mainBaseSelector)) {
             onError("Kamera yang dipilih tidak tersedia di perangkat ini.")
             return
         }
@@ -105,26 +108,57 @@ class CameraController(
         try {
             provider.unbindAll()
 
-            // Probe hardware on base camera first for accurate Lock/Unlock states
+            // Probe main lens + all available lenses for 0.5x Ultra-Wide and full Lock/Unlock report
             val probePreview = Preview.Builder().build()
-            val probeCamera = provider.bindToLifecycle(lifecycleOwner, baseSelector, probePreview)
+            val probeCamera = provider.bindToLifecycle(lifecycleOwner, mainBaseSelector, probePreview)
             val report = capabilityEngine.probeCamera(
                 cameraInfo = probeCamera.cameraInfo,
-                cameraSelector = baseSelector,
+                allCameraInfos = provider.availableCameraInfos,
+                cameraSelector = mainBaseSelector,
                 extensionsManager = extensionsManager,
                 isFrontCamera = state.isFrontCamera
             )
             onCapabilitiesProbed(report)
             provider.unbindAll()
 
-            val effectiveSelector = resolveCameraSelector(baseSelector, state, report)
+            // Select either Dedicated 0.5x Ultra-Wide lens ID or Main lens
+            val useDedicatedUltraWide = !state.isFrontCamera &&
+                state.isUltraWideActive &&
+                report.spec.ultraWideSupportType == UltraWideSupportType.DEDICATED_CAMERA_ID &&
+                report.spec.ultraWideCameraId != null
+
+            val physicalSelector = if (useDedicatedUltraWide) {
+                val targetId = report.spec.ultraWideCameraId!!
+                CameraSelector.Builder()
+                    .addCameraFilter { infos ->
+                        val matched = infos.filter { Camera2CameraInfo.from(it).cameraId == targetId }
+                        matched.ifEmpty { infos }
+                    }
+                    .build()
+            } else {
+                mainBaseSelector
+            }
+
+            val effectiveSelector = if (useDedicatedUltraWide) {
+                physicalSelector
+            } else {
+                resolveCameraSelector(physicalSelector, state, report)
+            }
 
             val aspectRatioStrategy = when (state.aspectRatio) {
                 AspectRatioOption.RATIO_4_3 -> AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
                 AspectRatioOption.RATIO_16_9 -> AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
             }
-            val resolutionSelector = ResolutionSelector.Builder()
+
+            // Preview uses clean aspect-matched resolution
+            val previewResolutionSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(aspectRatioStrategy)
+                .build()
+
+            // ImageCapture uses HIGHEST_AVAILABLE_STRATEGY for maximum native HD sharpness
+            val photoResolutionSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(aspectRatioStrategy)
+                .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
                 .build()
 
             val oisUnlocked = report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)
@@ -133,7 +167,7 @@ class CameraController(
             val fps60Unlocked = report.isUnlocked(FeatureKey.FPS_60)
 
             val previewBuilder = Preview.Builder()
-                .setResolutionSelector(resolutionSelector)
+                .setResolutionSelector(previewResolutionSelector)
 
             if (state.stabilizationEnabled && prevStabUnlocked) {
                 previewBuilder.setPreviewStabilizationEnabled(true)
@@ -157,8 +191,10 @@ class CameraController(
                 it.surfaceProvider = previewView.surfaceProvider
             }
 
+            // Ultra-HD ImageCapture Pipeline: Highest Resolution + JPEG 100 + HQ Edge/Denoise/Aberration
             val imageCaptureBuilder = ImageCapture.Builder()
-                .setResolutionSelector(resolutionSelector)
+                .setResolutionSelector(photoResolutionSelector)
+                .setJpegQuality(if (state.highQualityPhoto) 100 else 92)
                 .setCaptureMode(
                     if (state.highQualityPhoto) {
                         ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
@@ -168,20 +204,35 @@ class CameraController(
                 )
                 .setFlashMode(mapFlashMode(state.flashOption, report.isUnlocked(FeatureKey.FLASH_UNIT)))
 
+            val photoInterop = Camera2Interop.Extender(imageCaptureBuilder)
+            if (state.highQualityPhoto) {
+                photoInterop.setCaptureRequestOption(
+                    CaptureRequest.EDGE_MODE,
+                    CaptureRequest.EDGE_MODE_HIGH_QUALITY
+                )
+                photoInterop.setCaptureRequestOption(
+                    CaptureRequest.NOISE_REDUCTION_MODE,
+                    CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+                )
+                photoInterop.setCaptureRequestOption(
+                    CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
+                    CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY
+                )
+            }
             if (state.stabilizationEnabled && oisUnlocked) {
-                Camera2Interop.Extender(imageCaptureBuilder).setCaptureRequestOption(
+                photoInterop.setCaptureRequestOption(
                     CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                     CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
                 )
             }
+
             val imgCapture = imageCaptureBuilder.build()
             imageCapture = imgCapture
 
             val wantLivePhotoStream = state.captureMode == CaptureMode.PHOTO &&
                 state.livePhotoEnabled &&
                 report.isUnlocked(FeatureKey.LIVE_PHOTO) &&
-                !state.hdrEnabled &&
-                !state.nightModeEnabled
+                !state.hdrEnabled
 
             when {
                 state.captureMode == CaptureMode.VIDEO -> {
@@ -224,12 +275,11 @@ class CameraController(
                 }
 
                 wantLivePhotoStream -> {
-                    // Concurrent 3-stream binding: Preview + ImageCapture + HD VideoCapture for Motion Photo
                     val liveRecorder = Recorder.Builder()
                         .setQualitySelector(
                             QualitySelector.from(
-                                Quality.HD,
-                                FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
+                                Quality.FHD,
+                                FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)
                             )
                         )
                         .build()
@@ -243,14 +293,13 @@ class CameraController(
                     try {
                         activeCamera = provider.bindToLifecycle(
                             lifecycleOwner,
-                            baseSelector,
+                            physicalSelector,
                             preview,
                             imgCapture,
                             liveVidCapture
                         )
                         videoCapture = liveVidCapture
                     } catch (_: Exception) {
-                        // Graceful fallback if OEM HAL rejects 3 concurrent surfaces
                         provider.unbindAll()
                         videoCapture = null
                         activeCamera = provider.bindToLifecycle(
@@ -274,7 +323,11 @@ class CameraController(
                 }
             }
 
-            applyZoom(state.zoomRatio)
+            if (useDedicatedUltraWide) {
+                applyZoom(1.0f)
+            } else {
+                applyZoom(state.zoomRatio)
+            }
             applyExposure(state.exposureIndex)
         } catch (e: Exception) {
             onError("Gagal menghubungkan kamera: ${e.localizedMessage}")
@@ -290,7 +343,7 @@ class CameraController(
         val ext = extensionsManager ?: return baseSelector
 
         return when {
-            state.nightModeEnabled && report.isUnlocked(FeatureKey.NIGHT_MODE) -> {
+            state.captureMode == CaptureMode.NIGHT && report.isUnlocked(FeatureKey.NIGHT_MODE) -> {
                 ext.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.NIGHT)
             }
             state.hdrEnabled && report.isUnlocked(FeatureKey.HDR_PHOTO) -> {
@@ -349,10 +402,11 @@ class CameraController(
     }
 
     /**
-     * Captures a high-resolution JPEG alongside a 2.2-second stabilized motion clip,
-     * then muxes them into a single Google Motion Photo (Live Photo) JPEG in DCIM/NoirCam.
+     * iPhone-style Live Photo (3.0s smooth motion clip + centered HD still at 1.5s).
+     * Records 3.4s total from VideoRecordEvent.Start so encoder warmup never cuts the clip short.
      */
     fun captureLivePhoto(
+        onStillCapturedFlash: () -> Unit,
         onSaved: (Uri?) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -374,7 +428,12 @@ class CameraController(
         fun tryFinalize() {
             if (failed || !stillDone || !videoDone) return
             try {
-                val uri = MotionPhotoMuxer.saveMotionPhoto(context, tempJpeg, tempMp4)
+                val uri = MotionPhotoMuxer.saveMotionPhoto(
+                    context = context,
+                    jpegFile = tempJpeg,
+                    videoFile = tempMp4,
+                    presentationTimestampUs = 1_500_000L
+                )
                 tempJpeg.delete()
                 tempMp4.delete()
                 if (uri != null) {
@@ -405,8 +464,9 @@ class CameraController(
         liveRecording = pendingRec.start(mainExecutor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> {
-                    // Capture the high-res still frame shortly after motion clip begins
+                    // Capture HD still photo right at 1.5s (center of 3-second Live Photo)
                     mainHandler.postDelayed({
+                        onStillCapturedFlash()
                         val jpegOut = ImageCapture.OutputFileOptions.Builder(tempJpeg).build()
                         capture.takePicture(
                             jpegOut,
@@ -422,16 +482,16 @@ class CameraController(
                                     liveRecording?.stop()
                                     tempJpeg.delete()
                                     tempMp4.delete()
-                                    onError("Gagal mengambil frame foto Live: ${exception.localizedMessage}")
+                                    onError("Gagal mengambil frame Live Photo: ${exception.localizedMessage}")
                                 }
                             }
                         )
-                    }, 350L)
+                    }, 1500L)
 
-                    // Stop motion clip after 2.2 seconds total
+                    // Complete full ~3.0s smooth motion clip (3.4s including encoder flush)
                     mainHandler.postDelayed({
                         liveRecording?.stop()
-                    }, 2200L)
+                    }, 3400L)
                 }
 
                 is VideoRecordEvent.Finalize -> {

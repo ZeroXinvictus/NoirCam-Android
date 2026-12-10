@@ -31,13 +31,16 @@ import com.noircam.app.data.sensor.HorizonSensorMonitor
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
+import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.presentation.components.BottomControlDeck
 import com.noircam.app.presentation.components.FeatureControlSheet
 import com.noircam.app.presentation.components.FocusReticleOverlay
 import com.noircam.app.presentation.components.HardwareInspectorSheet
 import com.noircam.app.presentation.components.HorizonStabilizerOverlay
+import com.noircam.app.presentation.components.LiveCaptureIndicatorBadge
 import com.noircam.app.presentation.components.RecordingTimerBadge
 import com.noircam.app.presentation.components.RuleOfThirdsGridOverlay
+import com.noircam.app.presentation.components.ShutterFlashOverlay
 import com.noircam.app.presentation.components.StatusBannerOverlay
 import com.noircam.app.presentation.components.TopControlBar
 import com.noircam.app.presentation.theme.NoirPalette
@@ -89,9 +92,14 @@ fun CameraScreen(
         }
     }
 
+    // Rebind when structural camera configuration or dedicated 0.5x physical lens changes
+    val useDedicatedUltraWideKey = uiState.isUltraWideActive &&
+        uiState.capabilityReport.spec.ultraWideSupportType == UltraWideSupportType.DEDICATED_CAMERA_ID
+
     LaunchedEffect(
         cameraReady,
         uiState.isFrontCamera,
+        useDedicatedUltraWideKey,
         uiState.captureMode,
         uiState.selectedResolution,
         uiState.selectedFrameRate,
@@ -99,7 +107,6 @@ fun CameraScreen(
         uiState.stabilizationEnabled,
         uiState.livePhotoEnabled,
         uiState.hdrEnabled,
-        uiState.nightModeEnabled,
         uiState.highQualityPhoto,
         uiState.flashOption
     ) {
@@ -118,7 +125,9 @@ fun CameraScreen(
     }
 
     LaunchedEffect(uiState.zoomRatio) {
-        controller.applyZoom(uiState.zoomRatio)
+        if (!useDedicatedUltraWideKey) {
+            controller.applyZoom(uiState.zoomRatio)
+        }
     }
 
     LaunchedEffect(uiState.exposureIndex) {
@@ -137,7 +146,7 @@ fun CameraScreen(
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoomChange, _ ->
                         if (zoomChange != 1f) {
-                            viewModel.updateZoom(uiState.zoomRatio * zoomChange)
+                            viewModel.updateZoomPinch(uiState.zoomRatio * zoomChange)
                         }
                     }
                 }
@@ -162,15 +171,24 @@ fun CameraScreen(
 
         FocusReticleOverlay(focusPoint = uiState.focusPoint)
 
+        ShutterFlashOverlay(flashTick = uiState.shutterFlashTick)
+
         TopControlBar(
             state = uiState,
             onCycleFlash = viewModel::cycleFlash,
             onToggleLivePhoto = viewModel::toggleLivePhoto,
             onToggleStabilization = viewModel::toggleStabilization,
-            onToggleGrid = viewModel::toggleGrid,
             onOpenFeatureSheet = { viewModel.setFeatureSheetVisible(true) },
             onOpenInspectorSheet = { viewModel.setInspectorSheetVisible(true) },
             modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        // iPhone-style LIVE badge while recording 3s Live Photo
+        LiveCaptureIndicatorBadge(
+            visible = uiState.isCapturingLivePhoto,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 98.dp)
         )
 
         if (uiState.isRecording) {
@@ -178,7 +196,7 @@ fun CameraScreen(
                 durationSec = uiState.recordingDurationSec,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 92.dp)
+                    .padding(top = 98.dp)
             )
         }
 
@@ -186,13 +204,18 @@ fun CameraScreen(
             message = uiState.statusBannerMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = if (uiState.isRecording) 136.dp else 94.dp, start = 20.dp, end = 20.dp)
+                .padding(
+                    top = if (uiState.isRecording || uiState.isCapturingLivePhoto) 138.dp else 98.dp,
+                    start = 20.dp,
+                    end = 20.dp
+                )
         )
 
         BottomControlDeck(
             state = uiState,
             onSelectMode = viewModel::selectCaptureMode,
-            onSelectZoom = viewModel::updateZoom,
+            onSelectUltraWide05x = viewModel::selectUltraWide05x,
+            onSelectZoom = viewModel::selectStandardZoom,
             onExposureChanged = viewModel::updateExposure,
             onShutterPressed = {
                 when {
@@ -216,6 +239,7 @@ fun CameraScreen(
                         if (uiState.isCapturingLivePhoto) return@BottomControlDeck
                         viewModel.setCapturingLivePhoto(true)
                         controller.captureLivePhoto(
+                            onStillCapturedFlash = { viewModel.triggerShutterFlash() },
                             onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false, isLivePhoto = true) },
                             onError = { err ->
                                 viewModel.setCapturingLivePhoto(false)
@@ -226,6 +250,7 @@ fun CameraScreen(
 
                     else -> {
                         viewModel.setCapturingPhoto(true)
+                        viewModel.triggerShutterFlash()
                         controller.capturePhoto(
                             onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false) },
                             onError = { err ->
@@ -257,10 +282,11 @@ fun CameraScreen(
                 onToggleLivePhoto = viewModel::toggleLivePhoto,
                 onToggleStabilization = viewModel::toggleStabilization,
                 onToggleHdr = viewModel::toggleHdr,
-                onToggleNightMode = viewModel::toggleNightMode,
                 onToggleHighQualityPhoto = viewModel::toggleHighQualityPhoto,
                 onToggleAspectRatio = viewModel::toggleAspectRatio,
-                onToggleHorizonLevel = viewModel::toggleHorizonLevel
+                onToggleGrid = viewModel::toggleGrid,
+                onToggleHorizonLevel = viewModel::toggleHorizonLevel,
+                onOpenInspector = { viewModel.setInspectorSheetVisible(true) }
             )
         }
 

@@ -1,7 +1,6 @@
 package com.noircam.app.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CapabilityState
 import com.noircam.app.domain.model.DeviceCapabilityReport
 import com.noircam.app.domain.model.FeatureKey
-import com.noircam.app.presentation.theme.MonoTechnicalStyle
 import com.noircam.app.presentation.theme.NoirPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,13 +48,13 @@ fun HardwareInspectorSheet(
         sheetState = sheetState,
         containerColor = NoirPalette.Surface,
         contentColor = NoirPalette.TextPrimary,
-        dragHandle = null
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 22.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -64,69 +62,67 @@ fun HardwareInspectorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "HARDWARE CAPABILITY AUDIT",
-                    style = MonoTechnicalStyle,
-                    color = NoirPalette.TextSecondary
+                    text = "Dukungan Hardware",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NoirPalette.TextPrimary
                 )
                 Text(
-                    text = "${report.unlockedCount}/${report.totalCount} UNLOCKED",
-                    style = MonoTechnicalStyle,
-                    color = NoirPalette.UnlockedDot
+                    text = "${report.unlockedCount}/${report.totalCount} Terbuka",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NoirPalette.UnlockedGreen
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Sensor Summary Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(NoirPalette.SurfaceElevated)
-                    .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(10.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NoirPalette.SurfaceCard)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SpecLine("LENS / ID", "${spec.lensFacingLabel} (Camera ${spec.cameraId})")
-                SpecLine("CAMERA2 LEVEL", spec.hardwareLevel)
-                SpecLine("SENSOR ARRAY", spec.megapixels)
-                SpecLine("OPTICS", "${spec.aperture}  |  ${spec.focalLength}")
+                SpecRow("Lensa Aktif", "${spec.lensFacingLabel} (ID ${spec.cameraId})")
+                SpecRow("Camera2 Level", spec.hardwareLevel)
+                SpecRow("Sensor", spec.megapixels)
+                SpecRow("Optik", "${spec.aperture} · ${spec.focalLength}")
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = "FEATURE LOCK / UNLOCK MATRIX",
-                style = MonoTechnicalStyle,
-                color = NoirPalette.TextSecondary
+                text = "Status Fitur Lock / Unlock",
+                style = MaterialTheme.typography.titleMedium,
+                color = NoirPalette.TextPrimary
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             FeatureKey.entries.forEach { key ->
                 val capState = report.stateOf(key)
-                CapabilityAuditRow(key = key, state = capState)
+                CapabilityAuditCard(key = key, state = capState)
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
 
 @Composable
-private fun SpecLine(label: String, value: String) {
+private fun SpecRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, style = MonoTechnicalStyle, color = NoirPalette.TextMuted)
-        Text(text = value, style = MonoTechnicalStyle, color = NoirPalette.TextPrimary)
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = NoirPalette.TextSecondary)
+        Text(text = value, style = MaterialTheme.typography.labelMedium, color = NoirPalette.TextPrimary)
     }
 }
 
 @Composable
-private fun CapabilityAuditRow(
+private fun CapabilityAuditCard(
     key: FeatureKey,
     state: CapabilityState
 ) {
@@ -139,44 +135,39 @@ private fun CapabilityAuditRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (unlocked) NoirPalette.SurfaceElevated else NoirPalette.LockedSurface)
-            .border(
-                width = 1.dp,
-                color = if (unlocked) NoirPalette.BorderHairline else NoirPalette.LockedBorder,
-                shape = RoundedCornerShape(8.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (unlocked) NoirPalette.SurfaceCard else NoirPalette.LockedSurface)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(8.dp)
                 .background(
-                    if (unlocked) NoirPalette.UnlockedDot else NoirPalette.LockedDot,
+                    if (unlocked) NoirPalette.UnlockedGreen else NoirPalette.LockedText,
                     CircleShape
                 )
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = key.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium,
                 color = if (unlocked) NoirPalette.TextPrimary else NoirPalette.LockedText
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = desc,
-                style = MaterialTheme.typography.labelSmall,
-                color = NoirPalette.TextMuted
+                style = MaterialTheme.typography.bodySmall,
+                color = NoirPalette.TextSecondary
             )
         }
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Icon(
             imageVector = if (unlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-            contentDescription = if (unlocked) "Unlocked" else "Locked",
-            tint = if (unlocked) NoirPalette.UnlockedDot else NoirPalette.LockedText,
-            modifier = Modifier.size(15.dp)
+            contentDescription = if (unlocked) "Terbuka" else "Terkunci",
+            tint = if (unlocked) NoirPalette.UnlockedGreen else NoirPalette.LockedText,
+            modifier = Modifier.size(16.dp)
         )
     }
 }

@@ -11,29 +11,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object NoirPalette {
-    val Background = Color(0xFF08080A)
-    val Surface = Color(0xFF111115)
-    val SurfaceElevated = Color(0xFF1A1A20)
-    val SurfacePill = Color(0xCC141419)
-    val BorderHairline = Color(0xFF282830)
-    val BorderSubtle = Color(0xFF1F1F26)
+    val Background = Color(0xFF000000)
+    val DeckBackground = Color(0xD90B0B0E)
+    val Surface = Color(0xFF141418)
+    val SurfaceCard = Color(0xFF1E1E24)
+    val SurfacePill = Color(0x9916161B)
+    val BorderHairline = Color(0xFF2C2C35)
 
-    val TextPrimary = Color(0xFFF5F5F7)
-    val TextSecondary = Color(0xFF8E8E98)
-    val TextMuted = Color(0xFF565660)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFA0A0AC)
+    val TextMuted = Color(0xFF6B6B76)
 
-    val LockedSurface = Color(0xFF131317)
-    val LockedText = Color(0xFF52525C)
-    val LockedBorder = Color(0xFF222229)
+    // Classic flagship camera warm amber accent for active modes, Live Photo, and focus
+    val CameraAccent = Color(0xFFFFD60A)
+    val CameraAccentSoft = Color(0x29FFD60A)
 
-    val UnlockedDot = Color(0xFF34D399)
-    val LockedDot = Color(0xFF71717A)
-    val RecordRed = Color(0xFFE53935)
-    val LevelAligned = Color(0xFFF5F5F7)
+    val LockedSurface = Color(0xFF17171C)
+    val LockedText = Color(0xFF5A5A66)
+
+    val UnlockedGreen = Color(0xFF34D399)
+    val RecordRed = Color(0xFFFF3B30)
 }
 
 private val NoirColorScheme = darkColorScheme(
-    primary = NoirPalette.TextPrimary,
+    primary = NoirPalette.CameraAccent,
     onPrimary = NoirPalette.Background,
     secondary = NoirPalette.TextSecondary,
     onSecondary = NoirPalette.Background,
@@ -41,43 +42,54 @@ private val NoirColorScheme = darkColorScheme(
     onBackground = NoirPalette.TextPrimary,
     surface = NoirPalette.Surface,
     onSurface = NoirPalette.TextPrimary,
-    surfaceVariant = NoirPalette.SurfaceElevated,
+    surfaceVariant = NoirPalette.SurfaceCard,
     onSurfaceVariant = NoirPalette.TextSecondary,
     outline = NoirPalette.BorderHairline,
     error = NoirPalette.RecordRed
 )
 
-val MonoTechnicalStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Medium,
-    fontSize = 11.sp,
-    letterSpacing = 0.6.sp
-)
-
 private val NoirTypography = Typography(
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        letterSpacing = (-0.2).sp
+    ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        letterSpacing = 0.2.sp
+        fontSize = 15.sp,
+        letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
-        lineHeight = 18.sp
+        letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        letterSpacing = 0.8.sp
+        fontSize = 12.sp,
+        letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        letterSpacing = 0.6.sp
+        fontSize = 11.sp,
+        letterSpacing = 0.15.sp
     )
 )
 
