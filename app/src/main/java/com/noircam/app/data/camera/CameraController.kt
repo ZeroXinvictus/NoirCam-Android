@@ -6,12 +6,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CaptureRequest
 import android.net.Uri
+import android.media.MediaActionSound
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Range
 import android.util.Size
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -71,6 +73,18 @@ class CameraController(
     private val cachedReports = mutableMapOf<Boolean, DeviceCapabilityReport>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val postProcessExecutor = Executors.newFixedThreadPool(2)
+    private var captureRotation = Surface.ROTATION_0
+    private val sound = MediaActionSound().apply {
+        load(MediaActionSound.SHUTTER_CLICK)
+        load(MediaActionSound.START_VIDEO_RECORDING)
+        load(MediaActionSound.STOP_VIDEO_RECORDING)
+    }
+
+    fun setCaptureRotation(rotation: Int) {
+        captureRotation = rotation
+        imageCapture?.targetRotation = rotation
+        videoCapture?.targetRotation = rotation
+    }
 
     fun initialize(onReady: () -> Unit, onError: (String) -> Unit) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
@@ -374,6 +388,8 @@ class CameraController(
             } else {
                 applyZoom(state.zoomRatio)
             }
+            imageCapture?.targetRotation = captureRotation
+            videoCapture?.targetRotation = captureRotation
             applyExposure(state.exposureIndex)
             applyWhiteBalance(state.whiteBalance)
             if (state.captureMode == CaptureMode.FOCUS && report.spec.hasHardwareManualFocus && state.manualFocusRatio > 0f) {
@@ -436,6 +452,7 @@ class CameraController(
             return
         }
 
+        sound.play(MediaActionSound.SHUTTER_CLICK)
         val spec = state.capabilityReport.spec
         val useAi = state.captureMode == CaptureMode.AI_PHOTO || state.highQualityPhoto
         val needsPostProcess = useAi ||
@@ -597,6 +614,7 @@ class CameraController(
                 is VideoRecordEvent.Start -> {
                     mainHandler.postDelayed({
                         onStillCapturedFlash()
+                        sound.play(MediaActionSound.SHUTTER_CLICK)
                         val jpegOut = ImageCapture.OutputFileOptions.Builder(tempJpeg).build()
                         capture.takePicture(
                             jpegOut,
@@ -647,6 +665,7 @@ class CameraController(
         if (existing != null) {
             existing.stop()
             activeRecording = null
+            sound.play(MediaActionSound.STOP_VIDEO_RECORDING)
             return
         }
 
@@ -682,7 +701,10 @@ class CameraController(
 
         activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
-                is VideoRecordEvent.Start -> onRecordingStarted()
+                is VideoRecordEvent.Start -> {
+                    sound.play(MediaActionSound.START_VIDEO_RECORDING)
+                    onRecordingStarted()
+                }
                 is VideoRecordEvent.Status -> {
                     val seconds = TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos)
                     onDurationTick(seconds)
@@ -808,5 +830,6 @@ class CameraController(
         activeRecording = null
         cameraProvider?.unbindAll()
         postProcessExecutor.shutdown()
+        sound.release()
     }
 }

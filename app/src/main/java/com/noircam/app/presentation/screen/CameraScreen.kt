@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.provider.MediaStore
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -28,7 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -69,6 +73,7 @@ fun CameraScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val haptic = LocalHapticFeedback.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val previewView = remember {
@@ -131,6 +136,7 @@ fun CameraScreen(
 
     fun executeCaptureAction() {
         val current = viewModel.uiState.value
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when {
             current.captureMode == CaptureMode.VIDEO -> {
                 controller.toggleVideoRecording(
@@ -205,6 +211,23 @@ fun CameraScreen(
         onDispose {
             controller.release()
         }
+    }
+
+    DisposableEffect(context) {
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val rotation = when {
+                    orientation >= 315 || orientation < 45 -> Surface.ROTATION_0
+                    orientation < 135 -> Surface.ROTATION_270
+                    orientation < 225 -> Surface.ROTATION_180
+                    else -> Surface.ROTATION_90
+                }
+                controller.setCaptureRotation(rotation)
+            }
+        }
+        listener.enable()
+        onDispose { listener.disable() }
     }
 
     DisposableEffect(uiState.horizonLevelEnabled) {
