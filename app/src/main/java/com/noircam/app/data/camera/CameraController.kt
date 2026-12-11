@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Range
+import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -153,13 +154,25 @@ class CameraController(
                 resolveCameraSelector(physicalSelector, state, report)
             }
 
-            val aspectRatioStrategy = when (state.aspectRatio) {
-                AspectRatioOption.RATIO_4_3 -> AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
-                AspectRatioOption.RATIO_16_9 -> AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+            val useWideFrame = state.captureMode == CaptureMode.VIDEO ||
+                state.aspectRatio == AspectRatioOption.RATIO_16_9
+
+            val aspectRatioStrategy = if (useWideFrame) {
+                AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+            } else {
+                AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
             }
+
+            val previewTargetSize = if (useWideFrame) Size(1920, 1080) else Size(1920, 1440)
 
             val previewResolutionSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(aspectRatioStrategy)
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        previewTargetSize,
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
                 .build()
 
             val photoResolutionSelector = ResolutionSelector.Builder()
@@ -175,7 +188,7 @@ class CameraController(
             val previewBuilder = Preview.Builder()
                 .setResolutionSelector(previewResolutionSelector)
 
-            if (state.stabilizationEnabled && prevStabUnlocked) {
+            if (state.captureMode == CaptureMode.VIDEO && state.stabilizationEnabled && prevStabUnlocked) {
                 previewBuilder.setPreviewStabilizationEnabled(true)
             }
 
@@ -234,13 +247,15 @@ class CameraController(
                 CaptureRequest.TONEMAP_MODE,
                 CaptureRequest.TONEMAP_MODE_HIGH_QUALITY
             )
-            previewInterop.setCaptureRequestOption(
+            val afMode = if (state.captureMode == CaptureMode.VIDEO) {
+                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+            } else {
+                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+            }
+            previewInterop.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, afMode)
+            photoInterop.setCaptureRequestOption(
                 CaptureRequest.CONTROL_AF_MODE,
-                if (state.captureMode == CaptureMode.VIDEO) {
-                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
-                } else {
-                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-                }
+                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
             )
             if (state.stabilizationEnabled && oisUnlocked) {
                 photoInterop.setCaptureRequestOption(
@@ -353,6 +368,8 @@ class CameraController(
             applyWhiteBalance(state.whiteBalance)
             if (state.captureMode == CaptureMode.FOCUS && report.spec.hasHardwareManualFocus && state.manualFocusRatio > 0f) {
                 applyManualFocus(state.manualFocusRatio, report.spec.minFocusDistance)
+            } else {
+                previewView.post { focusCenter(previewView) }
             }
         } catch (e: Exception) {
             onError("Gagal menghubungkan kamera: ${e.localizedMessage}")
@@ -746,6 +763,22 @@ class CameraController(
             builder.setAutoCancelDuration(3, TimeUnit.SECONDS)
         }
         camera.cameraControl.startFocusAndMetering(builder.build())
+    }
+
+    private fun focusCenter(previewView: PreviewView) {
+        val camera = activeCamera ?: return
+        if (previewView.width <= 0 || previewView.height <= 0) return
+        runCatching {
+            val point = previewView.meteringPointFactory.createPoint(
+                previewView.width / 2f,
+                previewView.height / 2f
+            )
+            val action = FocusMeteringAction.Builder(
+                point,
+                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+            ).setAutoCancelDuration(2, TimeUnit.SECONDS).build()
+            camera.cameraControl.startFocusAndMetering(action)
+        }
     }
 
     fun unlockFocusAndMetering() {

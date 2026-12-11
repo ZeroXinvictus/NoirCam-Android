@@ -12,7 +12,9 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.activity.compose.BackHandler
@@ -35,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.noircam.app.data.camera.CameraController
 import com.noircam.app.data.capability.HardwareCapabilityEngine
 import com.noircam.app.data.sensor.HorizonSensorMonitor
+import com.noircam.app.domain.model.AspectRatioOption
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.UltraWideSupportType
@@ -70,8 +73,8 @@ fun CameraScreen(
 
     val previewView = remember {
         PreviewView(context).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
 
@@ -281,51 +284,68 @@ fun CameraScreen(
             .fillMaxSize()
             .background(NoirPalette.Background)
     ) {
-        AndroidView(
-            factory = { previewView },
+        val previewAspect = if (
+            uiState.captureMode != CaptureMode.VIDEO && uiState.aspectRatio == AspectRatioOption.RATIO_4_3
+        ) {
+            3f / 4f
+        } else {
+            9f / 16f
+        }
+
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, _, zoomChange, _ ->
-                        if (zoomChange != 1f) {
-                            viewModel.updateZoomPinch(uiState.zoomRatio * zoomChange)
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 52.dp)
+                .fillMaxWidth()
+                .aspectRatio(previewAspect)
+        ) {
+            AndroidView(
+                factory = { previewView },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, _, zoomChange, _ ->
+                            if (zoomChange != 1f) {
+                                viewModel.updateZoomPinch(uiState.zoomRatio * zoomChange)
+                            }
                         }
                     }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { offset ->
-                            if (uiState.isAeAfLocked) {
-                                controller.unlockFocusAndMetering()
-                                viewModel.clearFocusLock()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                if (uiState.isAeAfLocked) {
+                                    controller.unlockFocusAndMetering()
+                                    viewModel.clearFocusLock()
+                                }
+                                controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = false)
+                                viewModel.onFocusTapped(offset.x, offset.y, lock = false)
+                            },
+                            onLongPress = { offset ->
+                                controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = true)
+                                viewModel.onFocusTapped(offset.x, offset.y, lock = true)
                             }
-                            controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = false)
-                            viewModel.onFocusTapped(offset.x, offset.y, lock = false)
-                        },
-                        onLongPress = { offset ->
-                            controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = true)
-                            viewModel.onFocusTapped(offset.x, offset.y, lock = true)
-                        }
-                    )
-                }
-        )
-
-        if (uiState.captureMode != CaptureMode.VIDEO) {
-            LiveFilterPreviewWash(filter = uiState.selectedFilter)
-        }
-
-        if (uiState.gridEnabled) {
-            RuleOfThirdsGridOverlay()
-        }
-
-        if (uiState.horizonLevelEnabled && uiState.capabilityReport.isUnlocked(FeatureKey.GYRO_HORIZON)) {
-            HorizonStabilizerOverlay(
-                rollDegrees = uiState.rollDegrees,
-                isAligned = uiState.isLevelAligned
+                        )
+                    }
             )
-        }
 
-        FocusReticleOverlay(focusPoint = uiState.focusPoint)
+            if (uiState.captureMode != CaptureMode.VIDEO) {
+                LiveFilterPreviewWash(filter = uiState.selectedFilter)
+            }
+
+            if (uiState.gridEnabled) {
+                RuleOfThirdsGridOverlay()
+            }
+
+            if (uiState.horizonLevelEnabled && uiState.capabilityReport.isUnlocked(FeatureKey.GYRO_HORIZON)) {
+                HorizonStabilizerOverlay(
+                    rollDegrees = uiState.rollDegrees,
+                    isAligned = uiState.isLevelAligned
+                )
+            }
+
+            FocusReticleOverlay(focusPoint = uiState.focusPoint)
+        }
 
         TimerCountdownOverlay(seconds = uiState.timerCountdownSec)
 
