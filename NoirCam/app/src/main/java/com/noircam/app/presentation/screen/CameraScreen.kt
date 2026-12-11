@@ -1,0 +1,432 @@
+package com.noircam.app.presentation.screen
+
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.noircam.app.data.camera.CameraController
+import com.noircam.app.data.capability.HardwareCapabilityEngine
+import com.noircam.app.data.sensor.HorizonSensorMonitor
+import com.noircam.app.domain.model.CaptureMode
+import com.noircam.app.domain.model.FeatureKey
+import com.noircam.app.domain.model.UltraWideSupportType
+import com.noircam.app.presentation.components.AeAfLockBadge
+import com.noircam.app.presentation.components.BottomControlDeck
+import com.noircam.app.presentation.components.FeatureControlSheet
+import com.noircam.app.presentation.components.FocusReticleOverlay
+import com.noircam.app.presentation.components.HardwareInspectorSheet
+import com.noircam.app.presentation.components.HorizonStabilizerOverlay
+import com.noircam.app.presentation.components.LiveCaptureIndicatorBadge
+import com.noircam.app.presentation.components.LiveFilterPreviewWash
+import com.noircam.app.presentation.components.RecordingTimerBadge
+import com.noircam.app.presentation.components.RuleOfThirdsGridOverlay
+import com.noircam.app.presentation.components.ShutterFlashOverlay
+import com.noircam.app.presentation.components.StatusBannerOverlay
+import com.noircam.app.presentation.components.TimerCountdownOverlay
+import com.noircam.app.presentation.components.TopControlBar
+import com.noircam.app.presentation.theme.NoirPalette
+import com.noircam.app.presentation.viewmodel.CameraViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.withContext
+
+@Composable
+fun CameraScreen(
+    volumeShutterEvents: SharedFlow<Unit>,
+    viewModel: CameraViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val previewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+        }
+    }
+
+    val controller = remember {
+        CameraController(
+            context = context,
+            capabilityEngine = HardwareCapabilityEngine(context)
+        )
+    }
+
+    var cameraReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val latest = withContext(Dispatchers.IO) { queryLatestGalleryImageUri(context) }
+        if (latest != null && viewModel.uiState.value.lastCapturedUri == null) {
+            viewModel.onMediaSaved(latest, isVideo = false)
+        }
+    }
+
+    fun executeCaptureAction() {
+        val current = viewModel.uiState.value
+        when {
+            current.captureMode == CaptureMode.VIDEO -> {
+                controller.toggleVideoRecording(
+                    onRecordingStarted = viewModel::onRecordingStarted,
+                    onDurationTick = viewModel::onRecordingTick,
+                    onRecordingFinalized = { uri, err ->
+                        if (err != null) {
+                            viewModel.onRecordingStoppedWithError(err)
+                        } else {
+                            viewModel.onMediaSaved(uri, isVideo = true)
+                        }
+                    }
+                )
+            }
+
+            (current.captureMode == CaptureMode.PHOTO || current.captureMode == CaptureMode.AI_PHOTO) &&
+                current.livePhotoEnabled &&
+                current.capabilityReport.isUnlocked(FeatureKey.LIVE_PHOTO) -> {
+                if (current.isCapturingLivePhoto) return
+                viewModel.setCapturingLivePhoto(true)
+                controller.captureLivePhoto(
+                    state = current,
+                    onStillCapturedFlash = { viewModel.triggerShutterFlash() },
+                    onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false, isLivePhoto = true) },
+                    onError = { err ->
+                        viewModel.setCapturingLivePhoto(false)
+                        viewModel.showBanner(err)
+                    }
+                )
+            }
+
+            else -> {
+                if (current.isCapturingPhoto) return
+                viewModel.setCapturingPhoto(true)
+                viewModel.triggerShutterFlash()
+                controller.capturePhoto(
+                    state = current,
+                    onShutterReleased = { viewModel.setCapturingPhoto(false) },
+                    onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false) },
+                    onError = { err ->
+                        viewModel.setCapturingPhoto(false)
+                        viewModel.showBanner(err)
+                    }
+                )
+            }
+        }
+    }
+
+    fun triggerShutterWithTimer() {
+        if (uiState.timerCountdownSec > 0) {
+            viewModel.cancelTimerCountdown()
+            return
+        }
+        if (uiState.captureMode == CaptureMode.VIDEO) {
+            executeCaptureAction()
+        } else {
+            viewModel.startTimerCountdown { executeCaptureAction() }
+        }
+    }
+
+    LaunchedEffect(volumeShutterEvents) {
+        volumeShutterEvents.collect {
+            triggerShutterWithTimer()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        controller.initialize(
+            onReady = { cameraReady = true },
+            onError = { err -> viewModel.showBanner(err) }
+        )
+        onDispose {
+            controller.release()
+        }
+    }
+
+    DisposableEffect(uiState.horizonLevelEnabled) {
+        val monitor = HorizonSensorMonitor(context) { roll, aligned ->
+            viewModel.onHorizonUpdated(roll, aligned)
+        }
+        if (uiState.horizonLevelEnabled) {
+            monitor.start()
+        }
+        onDispose {
+            monitor.stop()
+        }
+    }
+
+    val useDedicatedUltraWideKey = uiState.isUltraWideActive &&
+        uiState.capabilityReport.spec.ultraWideSupportType == UltraWideSupportType.DEDICATED_CAMERA_ID
+
+    LaunchedEffect(
+        cameraReady,
+        uiState.isFrontCamera,
+        useDedicatedUltraWideKey,
+        uiState.captureMode,
+        uiState.selectedResolution,
+        uiState.selectedFrameRate,
+        uiState.aspectRatio,
+        uiState.stabilizationEnabled,
+        uiState.livePhotoEnabled,
+        uiState.hdrEnabled,
+        uiState.highQualityPhoto
+    ) {
+        if (!cameraReady) return@LaunchedEffect
+        controller.bindCamera(
+            lifecycleOwner = lifecycleOwner,
+            previewView = previewView,
+            state = uiState,
+            onCapabilitiesProbed = { report -> viewModel.onCapabilitiesProbed(report) },
+            onError = { err -> viewModel.showBanner(err) }
+        )
+        controller.updateFlashMode(
+            option = uiState.flashOption,
+            flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
+            isVideoMode = uiState.captureMode == CaptureMode.VIDEO
+        )
+    }
+
+    LaunchedEffect(uiState.flashOption) {
+        controller.updateFlashMode(
+            option = uiState.flashOption,
+            flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
+            isVideoMode = uiState.captureMode == CaptureMode.VIDEO
+        )
+    }
+
+    LaunchedEffect(uiState.zoomRatio) {
+        if (!useDedicatedUltraWideKey) {
+            controller.applyZoom(uiState.zoomRatio)
+        }
+    }
+
+    LaunchedEffect(uiState.exposureIndex) {
+        controller.applyExposure(uiState.exposureIndex)
+    }
+
+    LaunchedEffect(uiState.whiteBalance) {
+        controller.applyWhiteBalance(uiState.whiteBalance)
+    }
+
+    LaunchedEffect(uiState.manualFocusRatio, uiState.captureMode) {
+        val spec = uiState.capabilityReport.spec
+        if (uiState.captureMode == CaptureMode.FOCUS && spec.hasHardwareManualFocus) {
+            controller.applyManualFocus(uiState.manualFocusRatio, spec.minFocusDistance)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NoirPalette.Background)
+    ) {
+        AndroidView(
+            factory = { previewView },
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, _, zoomChange, _ ->
+                        if (zoomChange != 1f) {
+                            viewModel.updateZoomPinch(uiState.zoomRatio * zoomChange)
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { offset ->
+                            if (uiState.isAeAfLocked) {
+                                controller.unlockFocusAndMetering()
+                                viewModel.clearFocusLock()
+                            }
+                            controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = false)
+                            viewModel.onFocusTapped(offset.x, offset.y, lock = false)
+                        },
+                        onLongPress = { offset ->
+                            controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = true)
+                            viewModel.onFocusTapped(offset.x, offset.y, lock = true)
+                        }
+                    )
+                }
+        )
+
+        if (uiState.captureMode != CaptureMode.VIDEO) {
+            LiveFilterPreviewWash(filter = uiState.selectedFilter)
+        }
+
+        if (uiState.gridEnabled) {
+            RuleOfThirdsGridOverlay()
+        }
+
+        if (uiState.horizonLevelEnabled && uiState.capabilityReport.isUnlocked(FeatureKey.GYRO_HORIZON)) {
+            HorizonStabilizerOverlay(
+                rollDegrees = uiState.rollDegrees,
+                isAligned = uiState.isLevelAligned
+            )
+        }
+
+        FocusReticleOverlay(focusPoint = uiState.focusPoint)
+
+        TimerCountdownOverlay(seconds = uiState.timerCountdownSec)
+
+        ShutterFlashOverlay(flashTick = uiState.shutterFlashTick)
+
+        TopControlBar(
+            state = uiState,
+            onCycleFlash = viewModel::cycleFlash,
+            onToggleLivePhoto = viewModel::toggleLivePhoto,
+            onToggleStabilization = viewModel::toggleStabilization,
+            onCycleTimer = viewModel::cycleTimer,
+            onToggleFilterStrip = viewModel::toggleFilterStrip,
+            onOpenFeatureSheet = { viewModel.setFeatureSheetVisible(true) },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        AeAfLockBadge(
+            visible = uiState.isAeAfLocked && !uiState.isRecording && !uiState.isCapturingLivePhoto,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 98.dp)
+        )
+
+        LiveCaptureIndicatorBadge(
+            visible = uiState.isCapturingLivePhoto,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 98.dp)
+        )
+
+        if (uiState.isRecording) {
+            RecordingTimerBadge(
+                durationSec = uiState.recordingDurationSec,
+                isPaused = uiState.isRecordingPaused,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 98.dp)
+            )
+        }
+
+        StatusBannerOverlay(
+            message = uiState.statusBannerMessage,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(
+                    top = if (uiState.isRecording || uiState.isCapturingLivePhoto || uiState.isAeAfLocked) 138.dp else 98.dp,
+                    start = 20.dp,
+                    end = 20.dp
+                )
+        )
+
+        BottomControlDeck(
+            state = uiState,
+            onSelectMode = viewModel::selectCaptureMode,
+            onSelectUltraWide05x = viewModel::selectUltraWide05x,
+            onSelectZoom = viewModel::selectStandardZoom,
+            onSelectFilter = viewModel::selectFilter,
+            onExposureChanged = viewModel::updateExposure,
+            onSelectWhiteBalance = viewModel::selectWhiteBalance,
+            onManualFocusChanged = viewModel::updateManualFocus,
+            onFocusBlurChanged = viewModel::updateFocusBlurIntensity,
+            onShutterPressed = { triggerShutterWithTimer() },
+            onTogglePauseRecording = {
+                val paused = viewModel.toggleRecordingPaused()
+                controller.setVideoRecordingPaused(paused)
+            },
+            onSwitchCamera = viewModel::switchCamera,
+            onOpenGallery = {
+                openNativeGallery(context) {
+                    viewModel.showBanner("Aplikasi galeri tidak ditemukan.")
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        if (uiState.showFeatureSheet) {
+            FeatureControlSheet(
+                state = uiState,
+                onDismiss = { viewModel.setFeatureSheetVisible(false) },
+                onSelectResolution = viewModel::selectResolution,
+                onSelectFrameRate = viewModel::selectFrameRate,
+                onToggleLivePhoto = viewModel::toggleLivePhoto,
+                onToggleStabilization = viewModel::toggleStabilization,
+                onToggleHdr = viewModel::toggleHdr,
+                onToggleHighQualityPhoto = viewModel::toggleHighQualityPhoto,
+                onToggleMirrorFront = viewModel::toggleMirrorFrontPhoto,
+                onToggleAspectRatio = viewModel::toggleAspectRatio,
+                onToggleGrid = viewModel::toggleGrid,
+                onToggleHorizonLevel = viewModel::toggleHorizonLevel,
+                onOpenInspector = { viewModel.setInspectorSheetVisible(true) }
+            )
+        }
+
+        if (uiState.showInspectorSheet) {
+            HardwareInspectorSheet(
+                report = uiState.capabilityReport,
+                onDismiss = { viewModel.setInspectorSheetVisible(false) }
+            )
+        }
+    }
+}
+
+private fun openNativeGallery(context: Context, onFailed: () -> Unit) {
+    val gallerySelector = Intent.makeMainSelectorActivity(
+        Intent.ACTION_MAIN,
+        Intent.CATEGORY_APP_GALLERY
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    val startedGallery = runCatching {
+        context.startActivity(gallerySelector)
+        true
+    }.getOrDefault(false)
+
+    if (startedGallery) return
+
+    val fallbackView = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(fallbackView) }.onFailure { onFailed() }
+}
+
+private fun queryLatestGalleryImageUri(context: Context): Uri? {
+    val projection = arrayOf(MediaStore.Images.Media._ID)
+    val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+    return runCatching {
+        context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            null,
+            null,
+            sortOrder
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getLong(0)
+                ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            } else {
+                null
+            }
+        }
+    }.getOrNull()
+}
