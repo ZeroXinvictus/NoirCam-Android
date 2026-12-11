@@ -29,6 +29,7 @@ object PhotoPostProcessor {
         sourceFile: File,
         filter: CameraFilter,
         captureMode: CaptureMode,
+        useAiEnhancer: Boolean,
         useSoftwareNightBoost: Boolean,
         useSoftwareDaylightBoost: Boolean,
         useFocusDepthAccent: Boolean,
@@ -39,6 +40,7 @@ object PhotoPostProcessor {
             sourceFile = sourceFile,
             filter = filter,
             captureMode = captureMode,
+            useAiEnhancer = useAiEnhancer,
             useSoftwareNightBoost = useSoftwareNightBoost,
             useSoftwareDaylightBoost = useSoftwareDaylightBoost,
             useFocusDepthAccent = useFocusDepthAccent,
@@ -74,6 +76,7 @@ object PhotoPostProcessor {
         sourceFile: File,
         filter: CameraFilter,
         captureMode: CaptureMode,
+        useAiEnhancer: Boolean,
         useSoftwareNightBoost: Boolean,
         useSoftwareDaylightBoost: Boolean,
         useFocusDepthAccent: Boolean,
@@ -84,6 +87,7 @@ object PhotoPostProcessor {
             sourceFile = sourceFile,
             filter = filter,
             captureMode = captureMode,
+            useAiEnhancer = useAiEnhancer,
             useSoftwareNightBoost = useSoftwareNightBoost,
             useSoftwareDaylightBoost = useSoftwareDaylightBoost,
             useFocusDepthAccent = useFocusDepthAccent,
@@ -103,6 +107,7 @@ object PhotoPostProcessor {
         sourceFile: File,
         filter: CameraFilter,
         captureMode: CaptureMode,
+        useAiEnhancer: Boolean,
         useSoftwareNightBoost: Boolean,
         useSoftwareDaylightBoost: Boolean,
         useFocusDepthAccent: Boolean,
@@ -118,54 +123,37 @@ object PhotoPostProcessor {
             raw.recycle()
         }
 
-        val output = Bitmap.createBitmap(oriented.width, oriented.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val combinedMatrix = ColorMatrix()
-
-        if (captureMode == CaptureMode.NIGHT && useSoftwareNightBoost) {
-            combinedMatrix.postConcat(
-                ColorMatrix(
-                    floatArrayOf(
-                        1.18f, 0f, 0f, 0f, 16f,
-                        0f, 1.18f, 0f, 0f, 16f,
-                        0f, 0f, 1.16f, 0f, 14f,
-                        0f, 0f, 0f, 1f, 0f
-                    )
-                )
+        val enhanced = if (useAiEnhancer || captureMode == CaptureMode.AI_PHOTO || captureMode == CaptureMode.NIGHT || captureMode == CaptureMode.DAYLIGHT) {
+            val result = AiPhotoEnhancer.enhance(
+                source = oriented,
+                strength = if (captureMode == CaptureMode.AI_PHOTO) 1.0f else 0.72f,
+                nightLift = captureMode == CaptureMode.NIGHT && useSoftwareNightBoost,
+                daylightClarity = captureMode == CaptureMode.DAYLIGHT && useSoftwareDaylightBoost
             )
-        } else if (captureMode == CaptureMode.DAYLIGHT && useSoftwareDaylightBoost) {
-            combinedMatrix.postConcat(
-                ColorMatrix(
-                    floatArrayOf(
-                        1.08f, -0.02f, -0.02f, 0f, -4f,
-                        -0.02f, 1.08f, -0.02f, 0f, -4f,
-                        -0.02f, -0.02f, 1.10f, 0f, -4f,
-                        0f, 0f, 0f, 1f, 0f
-                    )
-                )
-            )
+            if (result !== oriented) {
+                oriented.recycle()
+            }
+            result
         } else {
-            combinedMatrix.postConcat(
-                ColorMatrix(
-                    floatArrayOf(
-                        1.03f, 0f, 0f, 0f, -2f,
-                        0f, 1.03f, 0f, 0f, -2f,
-                        0f, 0f, 1.03f, 0f, -2f,
-                        0f, 0f, 0f, 1f, 0f
-                    )
-                )
-            )
+            oriented
         }
 
-        if (filter != CameraFilter.ORIGINAL) {
-            combinedMatrix.postConcat(ColorMatrix(filter.matrix))
+        val needsCanvasPass = filter != CameraFilter.ORIGINAL ||
+            (captureMode == CaptureMode.FOCUS && useFocusDepthAccent && focusDepthStrength > 0.05f)
+
+        if (!needsCanvasPass) {
+            return enhanced
         }
 
+        val output = Bitmap.createBitmap(enhanced.width, enhanced.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(combinedMatrix)
+            if (filter != CameraFilter.ORIGINAL) {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix(filter.matrix))
+            }
         }
-        canvas.drawBitmap(oriented, 0f, 0f, paint)
-        oriented.recycle()
+        canvas.drawBitmap(enhanced, 0f, 0f, paint)
+        enhanced.recycle()
 
         if (captureMode == CaptureMode.FOCUS && useFocusDepthAccent && focusDepthStrength > 0.05f) {
             val radius = (maxOf(output.width, output.height) * 0.62f).coerceAtLeast(1f)

@@ -1,8 +1,10 @@
 package com.noircam.app.presentation.viewmodel
 
+import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.noircam.app.data.settings.SettingsStore
 import com.noircam.app.domain.model.AspectRatioOption
 import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
@@ -17,18 +19,64 @@ import com.noircam.app.domain.model.TimerOption
 import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.domain.model.VideoResolution
 import com.noircam.app.domain.model.WhiteBalancePreset
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class CameraViewModel : ViewModel() {
+private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
+    name?.let { raw -> enumValues<T>().firstOrNull { it.name == raw } } ?: fallback
+
+class CameraViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(CameraUiState())
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
+
+    init {
+        restoreAndObserveSettings()
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun restoreAndObserveSettings() {
+        val appContext = getApplication<Application>().applicationContext
+        viewModelScope.launch {
+            val saved = SettingsStore.load(appContext)
+            if (saved.isNotEmpty()) {
+                _uiState.update { s ->
+                    s.copy(
+                        captureMode = enumOr(saved["capture_mode"], s.captureMode),
+                        selectedResolution = enumOr(saved["resolution"], s.selectedResolution),
+                        selectedFrameRate = enumOr(saved["frame_rate"], s.selectedFrameRate),
+                        aspectRatio = enumOr(saved["aspect_ratio"], s.aspectRatio),
+                        flashOption = enumOr(saved["flash"], s.flashOption),
+                        timerOption = enumOr(saved["timer"], s.timerOption),
+                        selectedFilter = enumOr(saved["filter"], s.selectedFilter),
+                        stabilizationEnabled = saved["stabilization"]?.toBooleanStrictOrNull() ?: s.stabilizationEnabled,
+                        livePhotoEnabled = saved["live_photo"]?.toBooleanStrictOrNull() ?: s.livePhotoEnabled,
+                        hdrEnabled = saved["hdr"]?.toBooleanStrictOrNull() ?: s.hdrEnabled,
+                        highQualityPhoto = saved["high_quality"]?.toBooleanStrictOrNull() ?: s.highQualityPhoto,
+                        mirrorFrontPhoto = saved["mirror_front"]?.toBooleanStrictOrNull() ?: s.mirrorFrontPhoto,
+                        gridEnabled = saved["grid"]?.toBooleanStrictOrNull() ?: s.gridEnabled,
+                        horizonLevelEnabled = saved["horizon"]?.toBooleanStrictOrNull() ?: s.horizonLevelEnabled
+                    )
+                }
+                val report = _uiState.value.capabilityReport
+                if (!report.isProbing) onCapabilitiesProbed(report)
+            }
+            _uiState
+                .map { SettingsStore.snapshot(it) }
+                .distinctUntilChanged()
+                .debounce(400)
+                .collect { SettingsStore.save(appContext, it) }
+        }
+    }
 
     private var bannerJob: Job? = null
     private var focusJob: Job? = null

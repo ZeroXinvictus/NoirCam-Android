@@ -1,7 +1,7 @@
 package com.noircam.app.presentation.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FlashAuto
@@ -23,14 +21,11 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VideoStable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
@@ -39,6 +34,7 @@ import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.TimerOption
 import com.noircam.app.presentation.theme.NoirPalette
+import com.noircam.app.presentation.theme.NoirType
 
 @Composable
 fun TopControlBar(
@@ -57,6 +53,8 @@ fun TopControlBar(
     val stabUnlocked = report.isUnlocked(FeatureKey.VIDEO_STABILIZATION) ||
         report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION) ||
         report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)
+    val isVideo = state.captureMode == CaptureMode.VIDEO
+    val busy = state.isRecording || state.isCapturingLivePhoto
 
     val flashIcon = when (state.flashOption) {
         FlashOption.OFF -> Icons.Outlined.FlashOff
@@ -67,13 +65,13 @@ fun TopControlBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(NoirPalette.TopBarBackground)
+            .background(NoirPalette.ScrimTop)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        TopIconButton(
+        GlassIconButton(
             icon = if (flashUnlocked) flashIcon else Icons.Outlined.Lock,
             contentDescription = "Flash",
             isHighlighted = state.flashOption != FlashOption.OFF && flashUnlocked,
@@ -81,8 +79,8 @@ fun TopControlBar(
             onClick = onCycleFlash
         )
 
-        if (state.captureMode == CaptureMode.VIDEO) {
-            TopIconButton(
+        if (isVideo) {
+            GlassIconButton(
                 icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
                 contentDescription = "Stabilisasi Video",
                 isHighlighted = state.stabilizationEnabled && stabUnlocked,
@@ -90,7 +88,7 @@ fun TopControlBar(
                 onClick = onToggleStabilization
             )
         } else {
-            TopIconButton(
+            GlassIconButton(
                 icon = when {
                     !liveUnlocked -> Icons.Outlined.Lock
                     state.livePhotoEnabled -> Icons.Outlined.MotionPhotosOn
@@ -103,95 +101,63 @@ fun TopControlBar(
             )
         }
 
-        if (state.captureMode == CaptureMode.VIDEO) {
+        if (isVideo) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(NoirPalette.SurfacePill)
-                    .clickable(onClick = onOpenFeatureSheet)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .pressable(onClick = onOpenFeatureSheet, scaleDown = 0.95f)
+                    .glass(PillShape)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "${state.selectedResolution.label} · ${state.selectedFrameRate.fps}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = NoirType.MonoLabel,
                     color = NoirPalette.TextPrimary
                 )
             }
         } else {
+            val timerOn = state.timerOption != TimerOption.OFF
+            val timerBg by animateColorAsState(
+                targetValue = if (timerOn) NoirPalette.CameraAccentSoft else NoirPalette.GlassFill,
+                label = "timerBg"
+            )
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (state.timerOption != TimerOption.OFF) NoirPalette.CameraAccentSoft else Color.Transparent
-                    )
-                    .clickable(onClick = onCycleTimer)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .size(width = if (timerOn) 58.dp else 44.dp, height = 44.dp)
+                    .pressable(onClick = onCycleTimer, enabled = !busy)
+                    .glass(PillShape)
+                    .background(timerBg, PillShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (state.timerOption == TimerOption.OFF) {
+                if (timerOn) {
+                    Text(
+                        text = state.timerOption.label,
+                        style = NoirType.MonoLarge,
+                        color = NoirPalette.CameraAccent
+                    )
+                } else {
                     Icon(
                         imageVector = Icons.Outlined.Timer,
                         contentDescription = "Timer",
                         tint = NoirPalette.TextPrimary,
                         modifier = Modifier.size(22.dp)
                     )
-                } else {
-                    Text(
-                        text = state.timerOption.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NoirPalette.CameraAccent
-                    )
                 }
             }
         }
 
-        TopIconButton(
+        GlassIconButton(
             icon = Icons.Outlined.AutoAwesome,
             contentDescription = "Filter Warna",
             isHighlighted = state.showFilterStrip || state.selectedFilter != CameraFilter.ORIGINAL,
-            isLocked = state.captureMode == CaptureMode.VIDEO,
+            isLocked = isVideo,
             onClick = onToggleFilterStrip
         )
 
-        TopIconButton(
+        GlassIconButton(
             icon = Icons.Outlined.Settings,
             contentDescription = "Pengaturan",
-            isHighlighted = false,
-            isLocked = false,
             onClick = onOpenFeatureSheet
-        )
-    }
-}
-
-@Composable
-private fun TopIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    isHighlighted: Boolean,
-    isLocked: Boolean,
-    onClick: () -> Unit
-) {
-    val tint = when {
-        isLocked -> NoirPalette.LockedText
-        isHighlighted -> NoirPalette.CameraAccent
-        else -> NoirPalette.TextPrimary
-    }
-    val bg = if (isHighlighted && !isLocked) NoirPalette.CameraAccentSoft else Color.Transparent
-
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(22.dp)
         )
     }
 }

@@ -163,6 +163,15 @@ class HardwareCapabilityEngine(private val context: Context) {
             CapabilityState.Locked("Encoder video tidak tersedia untuk Live Photo.")
         }
 
+        val autoExtAvailable = extensionsManager?.isExtensionAvailable(cameraSelector, ExtensionMode.AUTO) == true
+        capabilities[FeatureKey.AI_PHOTO_ENGINE] = CapabilityState.Unlocked(
+            if (autoExtAvailable) {
+                "AI Foto aktif (Hardware Auto Extension + Computational Sharpness & Tone)."
+            } else {
+                "AI Foto aktif (On-Device Auto-Tone, Vibrance & Unsharp Mask HD)."
+            }
+        )
+
         val videoStabModes = c2Info.getCameraCharacteristic(
             CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES
         ) ?: intArrayOf()
@@ -305,6 +314,7 @@ class HardwareCapabilityEngine(private val context: Context) {
             exposureRange = expRange,
             exposureStep = exposureState.exposureCompensationStep.toFloat(),
             minFocusDistance = minFocusDist,
+            hasHardwareAutoExtension = autoExtAvailable,
             hasHardwareNightExtension = nightAvailable,
             hasHardwareHdrExtension = hdrAvailable,
             hasHardwareManualFocus = hasHardwareManualFocus,

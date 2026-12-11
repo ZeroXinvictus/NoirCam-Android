@@ -1,6 +1,6 @@
 # NoirCam - Adaptive Native Android Camera System
 
-NoirCam adalah aplikasi kamera Android native (Kotlin + Jetpack Compose + CameraX 1.4 + Camera2 Interop) bertema Dark Minimalist Modern dengan sistem deteksi kapabilitas hardware otomatis (Lock / Unlock Engine).
+NoirCam adalah aplikasi kamera Android native (Kotlin + Jetpack Compose + CameraX 1.4.2 + Camera2 Interop) bertema Dark Minimalist Modern dengan sistem deteksi kapabilitas hardware otomatis (Lock / Unlock Engine).
 
 ## Kompatibilitas Android
 
@@ -26,12 +26,22 @@ NoirCam adalah aplikasi kamera Android native (Kotlin + Jetpack Compose + Camera
    - Foto HD menggunakan `CAPTURE_MODE_MAXIMIZE_QUALITY` dengan opsi rasio `4:3` dan `16:9`.
    - Video mendukung perpindahan kualitas 720P / 1080P / 4K serta 30FPS / 60FPS dengan penyimpanan langsung ke `DCIM/NoirCam`.
 
-4. **Dark Minimalist Modern UI (Zero Emoji)**
-   - Palet OLED Matte Black (`#08080A`), permukaan `#111115`, garis tipis `#282830`, tipografi monospace teknis, dan seluruh ikon menggunakan vector Material Icons tanpa emoji.
+4. **Dark Minimalist Modern UI v5 (Zero Emoji)**
+   - Palet OLED Matte Black (`#050507`), aksen amber (`#FFC83D`), panel kaca translusen dengan scrim gradien, tipografi monospace teknis untuk angka dan label, serta ikon vector Material tanpa emoji.
+   - Animasi spring pada tombol, zoom, mode, shutter, dan toggle, plus umpan balik haptic.
+   - Carousel mode otomatis memusatkan mode aktif; tombol ganti kamera berputar; reticle fokus beranimasi.
+   - Splash screen native, ikon adaptif dengan varian monochrome (Android 13+ themed icon).
+
+5. **Pengaturan Tersimpan (DataStore)**
+   Mode, resolusi, FPS, rasio, flash, timer, filter, grid, horizon, HDR, stabilisasi, dan opsi kualitas dipulihkan saat aplikasi dibuka lagi, lalu divalidasi ulang terhadap kapabilitas hardware.
 
 ## Cara Build di Android Studio
 
 1. Ekstrak file `NoirCam-Android-Full-Project.zip`.
-2. Buka folder `NoirCam` menggunakan **Android Studio Ladybug (2024.2)** atau lebih baru dengan **JDK 17**.
-3. Tunggu proses **Gradle Sync** selesai (Android Studio akan mengunduh Gradle 8.9 dan library CameraX/Compose secara otomatis).
+2. Buka folder `NoirCam` menggunakan **Android Studio Meerkat (2024.3) atau lebih baru** dengan **JDK 17**.
+3. Tunggu proses **Gradle Sync** selesai (Android Studio akan mengunduh Gradle 8.11.1 dan library CameraX/Compose secara otomatis).
 4. Hubungkan HP Android (USB Debugging aktif) atau jalankan Emulator, lalu klik **Run** atau pilih **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+
+## Build Otomatis (GitHub Actions)
+
+Setiap push ke `main` membangun APK debug dan release (ditandatangani dengan debug key sehingga langsung bisa diinstal) lalu menerbitkannya ke GitHub Release bertag `latest` dan sebagai artifact `NoirCam-APK`.

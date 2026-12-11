@@ -10,6 +10,7 @@ enum class FeatureKey(val title: String, val shortLabel: String) {
     UHD_4K("Ultra HD 4K Video", "4K"),
     FPS_60("60 FPS Video", "60 fps"),
     LIVE_PHOTO("Live Photo (3 Detik)", "Live"),
+    AI_PHOTO_ENGINE("AI Foto Enhancement", "AI"),
     VIDEO_STABILIZATION("Video Stabilization (EIS)", "EIS"),
     OPTICAL_STABILIZATION("Optical Stabilization (OIS)", "OIS"),
     PREVIEW_STABILIZATION("Preview Stabilization", "Preview"),
@@ -49,6 +50,7 @@ enum class FrameRateOption(val fps: Int, val label: String) {
 enum class CaptureMode(val label: String) {
     NIGHT("Malam"),
     DAYLIGHT("Siang"),
+    AI_PHOTO("AI Foto"),
     PHOTO("Foto"),
     VIDEO("Video"),
     FOCUS("Fokus"),
@@ -205,6 +207,7 @@ data class SensorHardwareSpec(
     val exposureRange: IntRange = 0..0,
     val exposureStep: Float = 0f,
     val minFocusDistance: Float = 0f,
+    val hasHardwareAutoExtension: Boolean = false,
     val hasHardwareNightExtension: Boolean = false,
     val hasHardwareHdrExtension: Boolean = false,
     val hasHardwareManualFocus: Boolean = false,

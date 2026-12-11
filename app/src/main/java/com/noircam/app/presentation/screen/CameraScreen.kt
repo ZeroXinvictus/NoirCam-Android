@@ -1,14 +1,20 @@
 package com.noircam.app.presentation.screen
 
+import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.MediaStore
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +36,6 @@ import com.noircam.app.data.capability.HardwareCapabilityEngine
 import com.noircam.app.data.sensor.HorizonSensorMonitor
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
-import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.presentation.components.AeAfLockBadge
 import com.noircam.app.presentation.components.BottomControlDeck
@@ -48,7 +53,9 @@ import com.noircam.app.presentation.components.TimerCountdownOverlay
 import com.noircam.app.presentation.components.TopControlBar
 import com.noircam.app.presentation.theme.NoirPalette
 import com.noircam.app.presentation.viewmodel.CameraViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CameraScreen(
@@ -75,6 +82,13 @@ fun CameraScreen(
 
     var cameraReady by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        val latest = withContext(Dispatchers.IO) { queryLatestGalleryImageUri(context) }
+        if (latest != null && viewModel.uiState.value.lastCapturedUri == null) {
+            viewModel.onMediaSaved(latest, isVideo = false)
+        }
+    }
+
     fun executeCaptureAction() {
         val current = viewModel.uiState.value
         when {
@@ -92,7 +106,7 @@ fun CameraScreen(
                 )
             }
 
-            current.captureMode == CaptureMode.PHOTO &&
+            (current.captureMode == CaptureMode.PHOTO || current.captureMode == CaptureMode.AI_PHOTO) &&
                 current.livePhotoEnabled &&
                 current.capabilityReport.isUnlocked(FeatureKey.LIVE_PHOTO) -> {
                 if (current.isCapturingLivePhoto) return
@@ -114,6 +128,7 @@ fun CameraScreen(
                 viewModel.triggerShutterFlash()
                 controller.capturePhoto(
                     state = current,
+                    onShutterReleased = { viewModel.setCapturingPhoto(false) },
                     onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false) },
                     onError = { err ->
                         viewModel.setCapturingPhoto(false)
@@ -178,8 +193,7 @@ fun CameraScreen(
         uiState.stabilizationEnabled,
         uiState.livePhotoEnabled,
         uiState.hdrEnabled,
-        uiState.highQualityPhoto,
-        uiState.flashOption
+        uiState.highQualityPhoto
     ) {
         if (!cameraReady) return@LaunchedEffect
         controller.bindCamera(
@@ -189,9 +203,19 @@ fun CameraScreen(
             onCapabilitiesProbed = { report -> viewModel.onCapabilitiesProbed(report) },
             onError = { err -> viewModel.showBanner(err) }
         )
-        if (uiState.captureMode == CaptureMode.VIDEO) {
-            controller.setTorchForVideo(uiState.flashOption == FlashOption.ON)
-        }
+        controller.updateFlashMode(
+            option = uiState.flashOption,
+            flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
+            isVideoMode = uiState.captureMode == CaptureMode.VIDEO
+        )
+    }
+
+    LaunchedEffect(uiState.flashOption) {
+        controller.updateFlashMode(
+            option = uiState.flashOption,
+            flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
+            isVideoMode = uiState.captureMode == CaptureMode.VIDEO
+        )
     }
 
     LaunchedEffect(uiState.zoomRatio) {
@@ -281,40 +305,29 @@ fun CameraScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        AeAfLockBadge(
-            visible = uiState.isAeAfLocked && !uiState.isRecording && !uiState.isCapturingLivePhoto,
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 98.dp)
-        )
-
-        LiveCaptureIndicatorBadge(
-            visible = uiState.isCapturingLivePhoto,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 98.dp)
-        )
-
-        if (uiState.isRecording) {
-            RecordingTimerBadge(
-                durationSec = uiState.recordingDurationSec,
-                isPaused = uiState.isRecordingPaused,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 98.dp)
+                .statusBarsPadding()
+                .padding(top = 72.dp, start = 20.dp, end = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AeAfLockBadge(
+                visible = uiState.isAeAfLocked && !uiState.isRecording && !uiState.isCapturingLivePhoto
             )
-        }
 
-        StatusBannerOverlay(
-            message = uiState.statusBannerMessage,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(
-                    top = if (uiState.isRecording || uiState.isCapturingLivePhoto || uiState.isAeAfLocked) 138.dp else 98.dp,
-                    start = 20.dp,
-                    end = 20.dp
+            LiveCaptureIndicatorBadge(visible = uiState.isCapturingLivePhoto)
+
+            if (uiState.isRecording) {
+                RecordingTimerBadge(
+                    durationSec = uiState.recordingDurationSec,
+                    isPaused = uiState.isRecordingPaused
                 )
-        )
+            }
+
+            StatusBannerOverlay(message = uiState.statusBannerMessage)
+        }
 
         BottomControlDeck(
             state = uiState,
@@ -333,12 +346,9 @@ fun CameraScreen(
             },
             onSwitchCamera = viewModel::switchCamera,
             onOpenGallery = {
-                val galleryIntent = Intent(Intent.ACTION_VIEW).apply {
-                    data = uiState.lastCapturedUri ?: MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                openNativeGallery(context) {
+                    viewModel.showBanner("Aplikasi galeri tidak ditemukan.")
                 }
-                runCatching { context.startActivity(galleryIntent) }
-                    .onFailure { viewModel.showBanner("Tidak dapat membuka aplikasi galeri.") }
             },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
@@ -368,4 +378,47 @@ fun CameraScreen(
             )
         }
     }
+}
+
+private fun openNativeGallery(context: Context, onFailed: () -> Unit) {
+    val gallerySelector = Intent.makeMainSelectorActivity(
+        Intent.ACTION_MAIN,
+        Intent.CATEGORY_APP_GALLERY
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    val startedGallery = runCatching {
+        context.startActivity(gallerySelector)
+        true
+    }.getOrDefault(false)
+
+    if (startedGallery) return
+
+    val fallbackView = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(fallbackView) }.onFailure { onFailed() }
+}
+
+private fun queryLatestGalleryImageUri(context: Context): Uri? {
+    val projection = arrayOf(MediaStore.Images.Media._ID)
+    val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+    return runCatching {
+        context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            null,
+            null,
+            sortOrder
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getLong(0)
+                ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            } else {
+                null
+            }
+        }
+    }.getOrNull()
 }

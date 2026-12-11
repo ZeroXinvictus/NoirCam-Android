@@ -5,11 +5,19 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.util.Size
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +31,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,12 +53,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -59,6 +72,7 @@ import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.WhiteBalancePreset
 import com.noircam.app.presentation.theme.NoirPalette
+import com.noircam.app.presentation.theme.NoirType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -86,9 +100,14 @@ fun BottomControlDeck(
     val spec = report.spec
     val proUnlocked = report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL)
     val ultraWideUnlocked = report.isUnlocked(FeatureKey.ULTRAWIDE_0_5X)
+    val controlsLocked = state.isRecording || state.isCapturingLivePhoto
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .background(NoirPalette.ScrimBottom)
+            .navigationBarsPadding()
+            .padding(top = 28.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (!state.isFrontCamera) {
@@ -100,7 +119,7 @@ fun BottomControlDeck(
                 onSelectUltraWide = onSelectUltraWide05x,
                 onSelectZoom = onSelectZoom
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
         if (state.showFilterStrip && state.captureMode != CaptureMode.VIDEO) {
@@ -108,14 +127,13 @@ fun BottomControlDeck(
                 selectedFilter = state.selectedFilter,
                 onSelectFilter = onSelectFilter
             )
+            Spacer(modifier = Modifier.height(10.dp))
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(NoirPalette.DeckBackground)
-                .navigationBarsPadding()
-                .padding(top = 12.dp, bottom = 20.dp, start = 20.dp, end = 20.dp),
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (state.captureMode == CaptureMode.FOCUS) {
@@ -138,124 +156,166 @@ fun BottomControlDeck(
                     onSelectWhiteBalance = onSelectWhiteBalance
                 )
             }
+        }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CaptureMode.entries.forEach { mode ->
-                    val isSelected = state.captureMode == mode
-                    val isLocked = mode == CaptureMode.PRO && !proUnlocked
+        ModeCarousel(
+            selected = state.captureMode,
+            proUnlocked = proUnlocked,
+            enabled = !controlsLocked,
+            onSelectMode = onSelectMode
+        )
 
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !state.isRecording && !state.isCapturingLivePhoto) {
-                                onSelectMode(mode)
-                            }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isLocked) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Lock,
-                                    contentDescription = "Terkunci",
-                                    tint = NoirPalette.LockedText,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                            }
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = when {
-                                    isLocked -> NoirPalette.LockedText
-                                    isSelected -> NoirPalette.CameraAccent
-                                    else -> NoirPalette.TextSecondary
-                                }
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(4.dp)
-                                .background(
-                                    if (isSelected) NoirPalette.CameraAccent else Color.Transparent,
-                                    CircleShape
-                                )
-                        )
-                    }
-                }
-            }
+        Spacer(modifier = Modifier.height(18.dp))
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (state.isRecording) {
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape)
-                            .background(NoirPalette.SurfaceCard)
-                            .border(1.dp, NoirPalette.BorderHairline, CircleShape)
-                            .clickable(onClick = onTogglePauseRecording),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (state.isRecordingPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                            contentDescription = if (state.isRecordingPaused) "Lanjutkan" else "Jeda",
-                            tint = NoirPalette.TextPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                } else {
-                    GalleryThumbnailButton(
-                        lastCapturedUri = state.lastCapturedUri,
-                        onClick = onOpenGallery
-                    )
-                }
-
-                FlagshipShutterButton(
-                    isVideoMode = state.captureMode == CaptureMode.VIDEO,
-                    isRecording = state.isRecording,
-                    isLiveCapturing = state.isCapturingLivePhoto,
-                    isBusy = state.isCapturingPhoto,
-                    onClick = onShutterPressed
-                )
-
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (state.isRecording) {
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(NoirPalette.SurfaceCard)
-                        .border(1.dp, NoirPalette.BorderHairline, CircleShape)
-                        .clickable(
-                            enabled = !state.isRecording && !state.isCapturingLivePhoto,
-                            onClick = onSwitchCamera
-                        ),
+                        .size(52.dp)
+                        .pressable(onClick = onTogglePauseRecording)
+                        .glass(CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Cameraswitch,
-                        contentDescription = "Ganti Kamera",
-                        tint = if (state.isRecording || state.isCapturingLivePhoto) {
-                            NoirPalette.LockedText
-                        } else {
-                            NoirPalette.TextPrimary
-                        },
-                        modifier = Modifier.size(22.dp)
+                        imageVector = if (state.isRecordingPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                        contentDescription = if (state.isRecordingPaused) "Lanjutkan" else "Jeda",
+                        tint = NoirPalette.TextPrimary,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
+            } else {
+                GalleryThumbnailButton(
+                    lastCapturedUri = state.lastCapturedUri,
+                    onClick = onOpenGallery
+                )
+            }
+
+            FlagshipShutterButton(
+                isVideoMode = state.captureMode == CaptureMode.VIDEO,
+                isRecording = state.isRecording,
+                isLiveCapturing = state.isCapturingLivePhoto,
+                isBusy = state.isCapturingPhoto,
+                onClick = onShutterPressed
+            )
+
+            SwitchCameraButton(
+                enabled = !controlsLocked,
+                onClick = onSwitchCamera
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeCarousel(
+    selected: CaptureMode,
+    proUnlocked: Boolean,
+    enabled: Boolean,
+    onSelectMode: (CaptureMode) -> Unit
+) {
+    val modes = CaptureMode.entries
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(selected) {
+        val index = modes.indexOf(selected)
+        val info = listState.layoutInfo
+        val viewport = info.viewportEndOffset - info.viewportStartOffset
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+        val itemSize = item?.size ?: 150
+        listState.animateScrollToItem(index, -(viewport / 2 - itemSize / 2))
+    }
+
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 140.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items(modes) { mode ->
+            val isSelected = selected == mode
+            val isLocked = mode == CaptureMode.PRO && !proUnlocked
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) NoirPalette.CameraAccentSoft else Color.Transparent,
+                animationSpec = tween(200),
+                label = "modeBg"
+            )
+            val fg by animateColorAsState(
+                targetValue = when {
+                    isLocked -> NoirPalette.LockedText
+                    isSelected -> NoirPalette.CameraAccent
+                    else -> NoirPalette.TextSecondary
+                },
+                animationSpec = tween(200),
+                label = "modeFg"
+            )
+
+            Row(
+                modifier = Modifier
+                    .pressable(onClick = { onSelectMode(mode) }, enabled = enabled, scaleDown = 0.94f)
+                    .clip(PillShape)
+                    .background(bg, PillShape)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isLocked) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = "Terkunci",
+                        tint = NoirPalette.LockedText,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text = mode.label.uppercase(Locale.getDefault()),
+                    style = NoirType.MonoLabel,
+                    color = fg
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchCameraButton(
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    var turns by remember { mutableFloatStateOf(0f) }
+    val rotation by animateFloatAsState(
+        targetValue = turns,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
+        label = "switchRotation"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .pressable(
+                onClick = {
+                    turns += 180f
+                    onClick()
+                },
+                enabled = enabled
+            )
+            .glass(CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Cameraswitch,
+            contentDescription = "Ganti Kamera",
+            tint = if (enabled) NoirPalette.TextPrimary else NoirPalette.LockedText,
+            modifier = Modifier
+                .size(24.dp)
+                .rotate(rotation)
+        )
     }
 }
 
@@ -275,7 +335,7 @@ private fun GalleryThumbnailButton(
         thumbBitmap = withContext(Dispatchers.IO) {
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.contentResolver.loadThumbnail(lastCapturedUri, Size(128, 128), null)
+                    context.contentResolver.loadThumbnail(lastCapturedUri, Size(160, 160), null)
                 } else {
                     context.contentResolver.openInputStream(lastCapturedUri)?.use { stream ->
                         val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
@@ -286,13 +346,14 @@ private fun GalleryThumbnailButton(
         }
     }
 
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
-            .size(50.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(52.dp)
+            .pressable(onClick = onClick)
+            .clip(shape)
             .background(NoirPalette.SurfaceCard)
-            .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .border(1.2.dp, NoirPalette.GlassStroke, shape),
         contentAlignment = Alignment.Center
     ) {
         val bmp = thumbBitmap
@@ -324,15 +385,17 @@ private fun FocusModeControlBar(
 ) {
     val value = if (hasHardwareManualFocus) manualFocusRatio else focusBlurIntensity
     val label = if (hasHardwareManualFocus) {
-        if (manualFocusRatio <= 0.02f) "Auto" else String.format(Locale.US, "%.0f%%", manualFocusRatio * 100f)
+        if (manualFocusRatio <= 0.02f) "AUTO" else String.format(Locale.US, "%.0f%%", manualFocusRatio * 100f)
     } else {
-        String.format(Locale.US, "Fokus %.0f%%", focusBlurIntensity * 100f)
+        String.format(Locale.US, "%.0f%%", focusBlurIntensity * 100f)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .padding(bottom = 10.dp)
+            .glass(PillShape)
+            .padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -341,12 +404,12 @@ private fun FocusModeControlBar(
             tint = NoirPalette.CameraAccent,
             modifier = Modifier.size(18.dp)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = NoirType.MonoLabel,
             color = NoirPalette.CameraAccent,
-            modifier = Modifier.width(66.dp)
+            modifier = Modifier.width(48.dp)
         )
         Slider(
             value = value,
@@ -376,12 +439,15 @@ private fun ProModeControlBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
+            .padding(bottom = 10.dp)
     ) {
         if (exposureRange.first != exposureRange.last) {
             val evValue = exposureIndex * exposureStep
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glass(PillShape)
+                    .padding(start = 14.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -390,12 +456,12 @@ private fun ProModeControlBar(
                     tint = NoirPalette.CameraAccent,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = String.format(Locale.US, "%+.1f", evValue),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = String.format(Locale.US, "%+.1f EV", evValue),
+                    style = NoirType.MonoLabel,
                     color = NoirPalette.CameraAccent,
-                    modifier = Modifier.width(38.dp)
+                    modifier = Modifier.width(64.dp)
                 )
                 Slider(
                     value = exposureIndex.toFloat(),
@@ -409,6 +475,7 @@ private fun ProModeControlBar(
                     modifier = Modifier.weight(1f)
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         Row(
@@ -421,14 +488,15 @@ private fun ProModeControlBar(
                 val selected = wb == selectedWhiteBalance
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) NoirPalette.CameraAccent else NoirPalette.SurfaceCard)
-                        .clickable { onSelectWhiteBalance(wb) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                        .pressable(onClick = { onSelectWhiteBalance(wb) }, scaleDown = 0.94f)
+                        .clip(PillShape)
+                        .background(if (selected) NoirPalette.CameraAccent else NoirPalette.GlassFill, PillShape)
+                        .border(0.8.dp, if (selected) Color.Transparent else NoirPalette.GlassStroke, PillShape)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = wb.label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = if (selected) NoirPalette.Background else NoirPalette.TextSecondary
                     )
                 }
@@ -446,43 +514,65 @@ private fun FlagshipZoomBar(
     onSelectUltraWide: () -> Unit,
     onSelectZoom: (Float) -> Unit
 ) {
+    val supports2x = maxZoom >= 1.9f
+    val ultraSelected = isUltraWideActive && ultraWideUnlocked
+    val oneSelected = !isUltraWideActive && abs(currentZoom - 1.0f) < 0.35f
+    val twoSelected = !isUltraWideActive && abs(currentZoom - 2.0f) < 0.5f && supports2x
+    val fiveSelected = maxZoom >= 5.0f && !isUltraWideActive && currentZoom >= 4.5f
+    val anySelected = ultraSelected || oneSelected || twoSelected || fiveSelected
+
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(NoirPalette.SurfacePill)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .glass(PillShape)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ZoomCircleChip(
             label = "0.5",
-            isSelected = isUltraWideActive && ultraWideUnlocked,
+            isSelected = ultraSelected,
             isLocked = !ultraWideUnlocked,
             onClick = onSelectUltraWide
         )
 
         ZoomCircleChip(
-            label = "1.0",
-            isSelected = !isUltraWideActive && abs(currentZoom - 1.0f) < 0.35f,
+            label = "1",
+            isSelected = oneSelected,
             isLocked = false,
             onClick = { onSelectZoom(1.0f) }
         )
 
-        val supports2x = maxZoom >= 1.9f
         ZoomCircleChip(
-            label = "2.0",
-            isSelected = !isUltraWideActive && abs(currentZoom - 2.0f) < 0.5f && supports2x,
+            label = "2",
+            isSelected = twoSelected,
             isLocked = !supports2x,
             onClick = { onSelectZoom(2.0f) }
         )
 
         if (maxZoom >= 5.0f) {
             ZoomCircleChip(
-                label = "5.0",
-                isSelected = !isUltraWideActive && currentZoom >= 4.5f,
+                label = "5",
+                isSelected = fiveSelected,
                 isLocked = false,
                 onClick = { onSelectZoom(5.0f) }
             )
+        }
+
+        if (!anySelected) {
+            Box(
+                modifier = Modifier
+                    .height(38.dp)
+                    .clip(PillShape)
+                    .background(NoirPalette.SurfaceRaised, PillShape)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%.1fx", currentZoom),
+                    style = NoirType.MonoLabel,
+                    color = NoirPalette.CameraAccent
+                )
+            }
         }
     }
 }
@@ -494,8 +584,15 @@ private fun ZoomCircleChip(
     isLocked: Boolean,
     onClick: () -> Unit
 ) {
-    val size = if (isSelected) 40.dp else 36.dp
-    val bg = if (isSelected) NoirPalette.SurfaceCard else Color.Transparent
+    val size by animateDpAsState(
+        targetValue = if (isSelected) 42.dp else 36.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "zoomChipSize"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) NoirPalette.SurfaceRaised else Color.Transparent,
+        label = "zoomChipBg"
+    )
     val textColor = when {
         isLocked -> NoirPalette.LockedText
         isSelected -> NoirPalette.CameraAccent
@@ -505,32 +602,22 @@ private fun ZoomCircleChip(
     Box(
         modifier = Modifier
             .size(size)
+            .pressable(onClick = onClick, scaleDown = 0.9f)
             .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick),
+            .background(bg, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (isLocked) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = "Terkunci",
-                    tint = NoirPalette.LockedText,
-                    modifier = Modifier.size(9.dp)
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NoirPalette.LockedText
-                )
-            }
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = "Terkunci",
+                tint = NoirPalette.LockedText,
+                modifier = Modifier.size(13.dp)
+            )
         } else {
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
+                text = if (isSelected) "${label}x" else label,
+                style = NoirType.MonoLabel,
                 color = textColor
             )
         }
@@ -547,33 +634,56 @@ private fun FlagshipShutterButton(
 ) {
     val innerSize by animateDpAsState(
         targetValue = when {
-            isRecording -> 28.dp
+            isRecording -> 30.dp
             isLiveCapturing -> 56.dp
             isBusy -> 54.dp
-            else -> 62.dp
+            else -> 64.dp
         },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "shutterInnerSize"
     )
     val innerRadius by animateDpAsState(
-        targetValue = if (isRecording) 8.dp else 32.dp,
+        targetValue = if (isRecording) 9.dp else 32.dp,
         label = "shutterInnerRadius"
     )
 
-    val ringColor = if (isLiveCapturing) NoirPalette.CameraAccent else NoirPalette.TextPrimary
+    val pulse = rememberInfiniteTransition(label = "shutterPulse")
+    val glowAlpha by pulse.animateFloat(
+        initialValue = 0.15f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "shutterGlow"
+    )
+
+    val ringColor = when {
+        isRecording -> NoirPalette.RecordRed
+        isLiveCapturing -> NoirPalette.CameraAccent
+        else -> NoirPalette.TextPrimary
+    }
     val innerColor = when {
         isVideoMode -> NoirPalette.RecordRed
         isLiveCapturing -> NoirPalette.CameraAccent
         else -> NoirPalette.TextPrimary
     }
+    val glow = if (isRecording || isLiveCapturing) glowAlpha else 0f
 
     Box(
         modifier = Modifier
-            .size(78.dp)
-            .clip(CircleShape)
-            .border(3.5.dp, ringColor, CircleShape)
-            .clickable(enabled = !isBusy && !isLiveCapturing, onClick = onClick),
+            .size(86.dp)
+            .pressable(onClick = onClick, enabled = !isBusy && !isLiveCapturing, scaleDown = 0.9f),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .size(86.dp)
+                .clip(CircleShape)
+                .background(ringColor.copy(alpha = glow), CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .size(78.dp)
+                .border(3.dp, ringColor, CircleShape)
+        )
         Box(
             modifier = Modifier
                 .size(innerSize)

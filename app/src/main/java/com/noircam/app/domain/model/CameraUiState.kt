@@ -12,7 +12,7 @@ data class FocusPointUi(
 data class CameraUiState(
     val isFrontCamera: Boolean = false,
     val isUltraWideActive: Boolean = false,
-    val captureMode: CaptureMode = CaptureMode.PHOTO,
+    val captureMode: CaptureMode = CaptureMode.AI_PHOTO,
     val selectedResolution: VideoResolution = VideoResolution.FHD,
     val selectedFrameRate: FrameRateOption = FrameRateOption.FPS_30,
     val aspectRatio: AspectRatioOption = AspectRatioOption.RATIO_4_3,

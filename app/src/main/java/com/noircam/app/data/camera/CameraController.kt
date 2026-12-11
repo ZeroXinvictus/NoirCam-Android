@@ -67,8 +67,9 @@ class CameraController(
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
+    private val cachedReports = mutableMapOf<Boolean, DeviceCapabilityReport>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val postProcessExecutor = Executors.newSingleThreadExecutor()
+    private val postProcessExecutor = Executors.newFixedThreadPool(2)
 
     fun initialize(onReady: () -> Unit, onError: (String) -> Unit) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
@@ -111,18 +112,22 @@ class CameraController(
         }
 
         try {
-            provider.unbindAll()
-
-            val probePreview = Preview.Builder().build()
-            val probeCamera = provider.bindToLifecycle(lifecycleOwner, mainBaseSelector, probePreview)
-            val report = capabilityEngine.probeCamera(
-                cameraInfo = probeCamera.cameraInfo,
-                allCameraInfos = provider.availableCameraInfos,
-                cameraSelector = mainBaseSelector,
-                extensionsManager = extensionsManager,
-                isFrontCamera = state.isFrontCamera
-            )
+            val report = cachedReports[state.isFrontCamera] ?: run {
+                provider.unbindAll()
+                val probePreview = Preview.Builder().build()
+                val probeCamera = provider.bindToLifecycle(lifecycleOwner, mainBaseSelector, probePreview)
+                val probed = capabilityEngine.probeCamera(
+                    cameraInfo = probeCamera.cameraInfo,
+                    allCameraInfos = provider.availableCameraInfos,
+                    cameraSelector = mainBaseSelector,
+                    extensionsManager = extensionsManager,
+                    isFrontCamera = state.isFrontCamera
+                )
+                cachedReports[state.isFrontCamera] = probed
+                probed
+            }
             onCapabilitiesProbed(report)
+
             provider.unbindAll()
 
             val useDedicatedUltraWide = !state.isFrontCamera &&
@@ -217,6 +222,26 @@ class CameraController(
                 CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
                 CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY
             )
+            photoInterop.setCaptureRequestOption(
+                CaptureRequest.SHADING_MODE,
+                CaptureRequest.SHADING_MODE_HIGH_QUALITY
+            )
+            photoInterop.setCaptureRequestOption(
+                CaptureRequest.HOT_PIXEL_MODE,
+                CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY
+            )
+            photoInterop.setCaptureRequestOption(
+                CaptureRequest.TONEMAP_MODE,
+                CaptureRequest.TONEMAP_MODE_HIGH_QUALITY
+            )
+            previewInterop.setCaptureRequestOption(
+                CaptureRequest.CONTROL_AF_MODE,
+                if (state.captureMode == CaptureMode.VIDEO) {
+                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                } else {
+                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                }
+            )
             if (state.stabilizationEnabled && oisUnlocked) {
                 photoInterop.setCaptureRequestOption(
                     CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
@@ -227,7 +252,7 @@ class CameraController(
             val imgCapture = imageCaptureBuilder.build()
             imageCapture = imgCapture
 
-            val wantLivePhotoStream = state.captureMode == CaptureMode.PHOTO &&
+            val wantLivePhotoStream = (state.captureMode == CaptureMode.PHOTO || state.captureMode == CaptureMode.AI_PHOTO) &&
                 state.livePhotoEnabled &&
                 report.isUnlocked(FeatureKey.LIVE_PHOTO)
 
@@ -346,6 +371,9 @@ class CameraController(
             state.captureMode == CaptureMode.NIGHT && report.spec.hasHardwareNightExtension -> {
                 ext.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.NIGHT)
             }
+            state.captureMode == CaptureMode.AI_PHOTO && report.spec.hasHardwareAutoExtension -> {
+                ext.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.AUTO)
+            }
             (state.captureMode == CaptureMode.DAYLIGHT || state.hdrEnabled) && report.spec.hasHardwareHdrExtension -> {
                 ext.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.HDR)
             }
@@ -362,8 +390,17 @@ class CameraController(
         }
     }
 
+    fun updateFlashMode(option: FlashOption, flashUnlocked: Boolean, isVideoMode: Boolean) {
+        if (isVideoMode) {
+            setTorchForVideo(flashUnlocked && option == FlashOption.ON)
+        } else {
+            imageCapture?.flashMode = mapFlashMode(option, flashUnlocked)
+        }
+    }
+
     fun capturePhoto(
         state: CameraUiState,
+        onShutterReleased: () -> Unit,
         onSaved: (Uri?) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -373,9 +410,11 @@ class CameraController(
         }
 
         val spec = state.capabilityReport.spec
-        val needsPostProcess = state.selectedFilter != CameraFilter.ORIGINAL ||
-            (state.captureMode == CaptureMode.NIGHT && !spec.hasHardwareNightExtension) ||
-            (state.captureMode == CaptureMode.DAYLIGHT && !spec.hasHardwareHdrExtension) ||
+        val useAi = state.captureMode == CaptureMode.AI_PHOTO || state.highQualityPhoto
+        val needsPostProcess = useAi ||
+            state.selectedFilter != CameraFilter.ORIGINAL ||
+            state.captureMode == CaptureMode.NIGHT ||
+            state.captureMode == CaptureMode.DAYLIGHT ||
             (state.captureMode == CaptureMode.FOCUS && !spec.hasHardwareManualFocus) ||
             (state.isFrontCamera && state.mirrorFrontPhoto)
 
@@ -401,10 +440,12 @@ class CameraController(
                 mainExecutor,
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                        onShutterReleased()
                         onSaved(outputFileResults.savedUri)
                     }
 
                     override fun onError(exception: ImageCaptureException) {
+                        onShutterReleased()
                         onError("Gagal menyimpan foto: ${exception.localizedMessage}")
                     }
                 }
@@ -420,6 +461,7 @@ class CameraController(
             mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    onShutterReleased()
                     postProcessExecutor.execute {
                         val savedUri = runCatching {
                             PhotoPostProcessor.processAndSaveToGallery(
@@ -427,6 +469,7 @@ class CameraController(
                                 sourceFile = tempFile,
                                 filter = state.selectedFilter,
                                 captureMode = state.captureMode,
+                                useAiEnhancer = useAi,
                                 useSoftwareNightBoost = !spec.hasHardwareNightExtension,
                                 useSoftwareDaylightBoost = !spec.hasHardwareHdrExtension,
                                 useFocusDepthAccent = !spec.hasHardwareManualFocus,
@@ -447,6 +490,7 @@ class CameraController(
 
                 override fun onError(exception: ImageCaptureException) {
                     tempFile.delete()
+                    onShutterReleased()
                     onError("Gagal mengambil foto: ${exception.localizedMessage}")
                 }
             }
@@ -462,7 +506,7 @@ class CameraController(
         val capture = imageCapture
         val vidCapture = videoCapture
         if (capture == null || vidCapture == null) {
-            capturePhoto(state, onSaved, onError)
+            capturePhoto(state, {}, onSaved, onError)
             return
         }
 
@@ -478,18 +522,17 @@ class CameraController(
             if (failed || !stillDone || !videoDone) return
             postProcessExecutor.execute {
                 val uri = runCatching {
-                    if (state.selectedFilter != CameraFilter.ORIGINAL || (state.isFrontCamera && state.mirrorFrontPhoto)) {
-                        PhotoPostProcessor.processInPlace(
-                            sourceFile = tempJpeg,
-                            filter = state.selectedFilter,
-                            captureMode = state.captureMode,
-                            useSoftwareNightBoost = false,
-                            useSoftwareDaylightBoost = false,
-                            useFocusDepthAccent = false,
-                            focusDepthStrength = 0f,
-                            mirrorHorizontal = state.isFrontCamera && state.mirrorFrontPhoto
-                        )
-                    }
+                    PhotoPostProcessor.processInPlace(
+                        sourceFile = tempJpeg,
+                        filter = state.selectedFilter,
+                        captureMode = state.captureMode,
+                        useAiEnhancer = state.captureMode == CaptureMode.AI_PHOTO || state.highQualityPhoto,
+                        useSoftwareNightBoost = false,
+                        useSoftwareDaylightBoost = false,
+                        useFocusDepthAccent = false,
+                        focusDepthStrength = 0f,
+                        mirrorHorizontal = state.isFrontCamera && state.mirrorFrontPhoto
+                    )
                     MotionPhotoMuxer.saveMotionPhoto(
                         context = context,
                         jpegFile = tempJpeg,

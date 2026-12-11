@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.noircam.app.presentation.screen.CameraScreen
 import com.noircam.app.presentation.screen.PermissionScreen
 import com.noircam.app.presentation.theme.NoirCamTheme
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private val volumeShutterEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

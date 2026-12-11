@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="noir_bg">#08080A</color>
-    <color name="noir_surface">#121216</color>
+    <color name="noir_bg">#050507</color>
+    <color name="noir_surface">#111114</color>
     <color name="noir_white">#F5F5F7</color>
+    <color name="noir_accent">#FFC83D</color>
 </resources>

@@ -1,5 +1,9 @@
 package com.noircam.app.presentation.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,16 +14,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +70,8 @@ fun FeatureControlSheet(
         sheetState = sheetState,
         containerColor = NoirPalette.Surface,
         contentColor = NoirPalette.TextPrimary,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = NoirPalette.BorderHairline) }
     ) {
         Column(
             modifier = Modifier
@@ -292,7 +301,7 @@ private fun OptionCard(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 13.dp),
@@ -330,9 +339,9 @@ private fun FeatureSwitchCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -352,42 +361,50 @@ private fun FeatureSwitchCard(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
+        NoirToggle(isEnabled = isEnabled, isUnlocked = isUnlocked)
+    }
+}
+
+@Composable
+private fun NoirToggle(
+    isEnabled: Boolean,
+    isUnlocked: Boolean
+) {
+    val thumbOffset by animateDpAsState(
+        targetValue = if (isEnabled && isUnlocked) 20.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "toggleThumb"
+    )
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            !isUnlocked -> NoirPalette.LockedSurface
+            isEnabled -> NoirPalette.CameraAccent
+            else -> NoirPalette.SurfaceRaised
+        },
+        label = "toggleTrack"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(width = 48.dp, height = 28.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(trackColor)
+            .padding(3.dp)
+    ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    when {
-                        !isUnlocked -> NoirPalette.Background
-                        isEnabled -> NoirPalette.CameraAccent
-                        else -> NoirPalette.Surface
-                    }
-                )
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .offset(x = thumbOffset)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(if (isEnabled && isUnlocked) NoirPalette.Background else NoirPalette.TextSecondary),
+            contentAlignment = Alignment.Center
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!isUnlocked) {
                 Icon(
-                    imageVector = if (isUnlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-                    contentDescription = if (isUnlocked) "Terbuka" else "Terkunci",
-                    tint = when {
-                        !isUnlocked -> NoirPalette.LockedText
-                        isEnabled -> NoirPalette.Background
-                        else -> NoirPalette.TextSecondary
-                    },
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = when {
-                        !isUnlocked -> "Terkunci"
-                        isEnabled -> "Aktif"
-                        else -> "Mati"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        !isUnlocked -> NoirPalette.LockedText
-                        isEnabled -> NoirPalette.Background
-                        else -> NoirPalette.TextSecondary
-                    }
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = "Terkunci",
+                    tint = NoirPalette.LockedText,
+                    modifier = Modifier.size(12.dp)
                 )
             }
         }

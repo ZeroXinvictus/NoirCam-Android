@@ -1,10 +1,18 @@
 package com.noircam.app.presentation.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +24,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.FocusPointUi
 import com.noircam.app.presentation.theme.NoirPalette
+import com.noircam.app.presentation.theme.NoirType
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -56,13 +66,13 @@ fun ShutterFlashOverlay(flashTick: Long) {
     LaunchedEffect(flashTick) {
         if (flashTick > 0L) {
             visible = true
-            delay(85)
+            delay(70)
             visible = false
         }
     }
     val alpha by animateFloatAsState(
-        targetValue = if (visible) 0.48f else 0f,
-        animationSpec = tween(durationMillis = 110),
+        targetValue = if (visible) 0.62f else 0f,
+        animationSpec = tween(durationMillis = if (visible) 40 else 160),
         label = "shutterFlashAlpha"
     )
     if (alpha > 0.01f) {
@@ -77,8 +87,8 @@ fun ShutterFlashOverlay(flashTick: Long) {
 @Composable
 fun RuleOfThirdsGridOverlay(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.fillMaxSize()) {
-        val stroke = 0.75.dp.toPx()
-        val lineColor = Color.White.copy(alpha = 0.22f)
+        val stroke = 0.7.dp.toPx()
+        val lineColor = Color.White.copy(alpha = 0.26f)
 
         val thirdW = size.width / 3f
         val thirdH = size.height / 3f
@@ -96,24 +106,29 @@ fun HorizonStabilizerOverlay(
     isAligned: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val animatedRoll by animateFloatAsState(
+        targetValue = rollDegrees,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "horizonRoll"
+    )
     Canvas(modifier = modifier.fillMaxSize()) {
         val centerX = size.width / 2f
         val centerY = size.height / 2f
         val guideColor = if (isAligned) {
-            NoirPalette.CameraAccent.copy(alpha = 0.92f)
+            NoirPalette.CameraAccent.copy(alpha = 0.95f)
         } else {
-            Color.White.copy(alpha = 0.40f)
+            Color.White.copy(alpha = 0.45f)
         }
 
-        val tickStart = 50.dp.toPx()
-        val tickEnd = 66.dp.toPx()
-        val stroke = if (isAligned) 1.8.dp.toPx() else 1.2.dp.toPx()
+        val tickStart = 54.dp.toPx()
+        val tickEnd = 72.dp.toPx()
+        val stroke = if (isAligned) 2.dp.toPx() else 1.3.dp.toPx()
 
         drawLine(guideColor, Offset(centerX - tickEnd, centerY), Offset(centerX - tickStart, centerY), stroke)
         drawLine(guideColor, Offset(centerX + tickStart, centerY), Offset(centerX + tickEnd, centerY), stroke)
 
-        rotate(degrees = -rollDegrees, pivot = Offset(centerX, centerY)) {
-            val halfSpan = 34.dp.toPx()
+        rotate(degrees = -animatedRoll, pivot = Offset(centerX, centerY)) {
+            val halfSpan = 36.dp.toPx()
             drawLine(guideColor, Offset(centerX - halfSpan, centerY), Offset(centerX + halfSpan, centerY), stroke)
         }
     }
@@ -122,18 +137,31 @@ fun HorizonStabilizerOverlay(
 @Composable
 fun FocusReticleOverlay(focusPoint: FocusPointUi?) {
     if (focusPoint == null) return
-    val ringSize = if (focusPoint.isLocked) 74.dp else 66.dp
+    val ringSize = if (focusPoint.isLocked) 78.dp else 68.dp
+    val halfPx = with(LocalDensity.current) { (ringSize / 2).toPx() }
+    var appeared by remember(focusPoint.timestamp) { mutableStateOf(false) }
+    LaunchedEffect(focusPoint.timestamp) { appeared = true }
+    val scale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 1.45f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "reticleScale"
+    )
+
     Box(
         modifier = Modifier
             .offset {
                 IntOffset(
-                    x = (focusPoint.x - 95f).roundToInt(),
-                    y = (focusPoint.y - 95f).roundToInt()
+                    x = (focusPoint.x - halfPx).roundToInt(),
+                    y = (focusPoint.y - halfPx).roundToInt()
                 )
             }
             .size(ringSize)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .border(
-                width = if (focusPoint.isLocked) 2.dp else 1.5.dp,
+                width = if (focusPoint.isLocked) 2.2.dp else 1.6.dp,
                 color = NoirPalette.CameraAccent,
                 shape = CircleShape
             ),
@@ -141,7 +169,7 @@ fun FocusReticleOverlay(focusPoint: FocusPointUi?) {
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(5.dp)
                 .background(NoirPalette.CameraAccent, CircleShape)
         )
     }
@@ -154,11 +182,20 @@ fun TimerCountdownOverlay(seconds: Int) {
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = seconds.toString(),
-            style = MaterialTheme.typography.displayLarge,
-            color = NoirPalette.TextPrimary
-        )
+        AnimatedContent(
+            targetState = seconds,
+            transitionSpec = {
+                (fadeIn(tween(220)) + scaleIn(initialScale = 1.5f, animationSpec = tween(260)))
+                    .togetherWith(fadeOut(tween(160)) + scaleOut(targetScale = 0.7f, animationSpec = tween(200)))
+            },
+            label = "timerCountdown"
+        ) { value ->
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.displayLarge,
+                color = NoirPalette.TextPrimary
+            )
+        }
     }
 }
 
@@ -169,18 +206,18 @@ fun AeAfLockBadge(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn() + scaleIn(initialScale = 0.85f),
+        exit = fadeOut() + scaleOut(targetScale = 0.85f),
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
-                .background(NoirPalette.CameraAccent, RoundedCornerShape(999.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .background(NoirPalette.CameraAccent, PillShape)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             Text(
                 text = "AE/AF LOCK",
-                style = MaterialTheme.typography.labelSmall,
+                style = NoirType.MonoSmall,
                 color = NoirPalette.Background
             )
         }
@@ -194,16 +231,16 @@ fun LiveCaptureIndicatorBadge(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn() + scaleIn(initialScale = 0.85f),
+        exit = fadeOut() + scaleOut(targetScale = 0.85f),
         modifier = modifier
     ) {
         Row(
             modifier = Modifier
-                .background(NoirPalette.CameraAccent, RoundedCornerShape(999.dp))
-                .padding(horizontal = 14.dp, vertical = 5.dp),
+                .background(NoirPalette.CameraAccent, PillShape)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -212,7 +249,7 @@ fun LiveCaptureIndicatorBadge(
             )
             Text(
                 text = "LIVE",
-                style = MaterialTheme.typography.labelMedium,
+                style = NoirType.MonoLabel,
                 color = NoirPalette.Background
             )
         }
@@ -232,21 +269,21 @@ fun RecordingTimerBadge(
     Row(
         modifier = modifier
             .background(
-                if (isPaused) NoirPalette.SurfacePill else NoirPalette.RecordRed,
-                RoundedCornerShape(999.dp)
+                if (isPaused) NoirPalette.SurfaceRaised else NoirPalette.RecordRed,
+                PillShape
             )
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(7.dp)
                 .background(if (isPaused) NoirPalette.CameraAccent else Color.White, CircleShape)
         )
         Text(
             text = if (isPaused) "JEDA $formatted" else formatted,
-            style = MaterialTheme.typography.labelLarge,
+            style = NoirType.MonoLarge,
             color = Color.White
         )
     }
@@ -257,20 +294,22 @@ fun StatusBannerOverlay(
     message: String?,
     modifier: Modifier = Modifier
 ) {
+    var lastMessage by remember { mutableStateOf("") }
+    if (message != null) lastMessage = message
+
     AnimatedVisibility(
         visible = message != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(tween(180)) + slideInVertically(tween(260)) { -it / 2 },
+        exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 2 },
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
-                .background(NoirPalette.DeckBackground, RoundedCornerShape(999.dp))
-                .border(0.8.dp, NoirPalette.BorderHairline, RoundedCornerShape(999.dp))
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .glass(PillShape)
+                .padding(horizontal = 18.dp, vertical = 10.dp)
         ) {
             Text(
-                text = message.orEmpty(),
+                text = lastMessage,
                 style = MaterialTheme.typography.labelMedium,
                 color = NoirPalette.TextPrimary
             )
