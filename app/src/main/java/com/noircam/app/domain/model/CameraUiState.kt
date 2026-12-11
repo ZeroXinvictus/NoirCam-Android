@@ -31,6 +31,7 @@ data class CameraUiState(
     val mirrorFrontPhoto: Boolean = false,
     val gridEnabled: Boolean = false,
     val horizonLevelEnabled: Boolean = true,
+    val shutterSoundEnabled: Boolean = true,
     val zoomRatio: Float = 1.0f,
     val exposureIndex: Int = 0,
     val isAeAfLocked: Boolean = false,

@@ -60,6 +60,7 @@ fun FeatureControlSheet(
     onToggleAspectRatio: () -> Unit,
     onToggleGrid: () -> Unit,
     onToggleHorizonLevel: () -> Unit,
+    onToggleShutterSound: () -> Unit,
     onOpenInspector: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -265,6 +266,16 @@ fun FeatureControlSheet(
 
                 Spacer(modifier = Modifier.height(8.dp))
             }
+
+            FeatureSwitchCard(
+                title = "Suara & Getar Shutter",
+                subtitle = "Bunyi klik dan getar halus saat mengambil foto",
+                isEnabled = state.shutterSoundEnabled,
+                isUnlocked = true,
+                onClick = onToggleShutterSound
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             FeatureSwitchCard(
                 title = "Mirror Kamera Depan",

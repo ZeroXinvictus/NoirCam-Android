@@ -65,7 +65,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                         highQualityPhoto = saved["high_quality"]?.toBooleanStrictOrNull() ?: s.highQualityPhoto,
                         mirrorFrontPhoto = saved["mirror_front"]?.toBooleanStrictOrNull() ?: s.mirrorFrontPhoto,
                         gridEnabled = saved["grid"]?.toBooleanStrictOrNull() ?: s.gridEnabled,
-                        horizonLevelEnabled = saved["horizon"]?.toBooleanStrictOrNull() ?: s.horizonLevelEnabled
+                        horizonLevelEnabled = saved["horizon"]?.toBooleanStrictOrNull() ?: s.horizonLevelEnabled,
+                        shutterSoundEnabled = saved["shutter_sound"]?.toBooleanStrictOrNull() ?: s.shutterSoundEnabled
                     )
                 }
                 val report = _uiState.value.capabilityReport
@@ -355,6 +356,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             AspectRatioOption.RATIO_4_3
         }
         _uiState.update { it.copy(aspectRatio = next) }
+    }
+
+    fun toggleShutterSound() {
+        _uiState.update { it.copy(shutterSoundEnabled = !it.shutterSoundEnabled) }
     }
 
     fun toggleGrid() {

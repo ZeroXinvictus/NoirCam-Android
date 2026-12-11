@@ -25,7 +25,8 @@ object SettingsStore {
         "high_quality" to state.highQualityPhoto.toString(),
         "mirror_front" to state.mirrorFrontPhoto.toString(),
         "grid" to state.gridEnabled.toString(),
-        "horizon" to state.horizonLevelEnabled.toString()
+        "horizon" to state.horizonLevelEnabled.toString(),
+        "shutter_sound" to state.shutterSoundEnabled.toString()
     )
 
     suspend fun load(context: Context): Map<String, String> = runCatching {

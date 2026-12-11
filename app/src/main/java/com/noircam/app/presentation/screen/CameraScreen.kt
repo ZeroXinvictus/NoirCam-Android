@@ -136,7 +136,7 @@ fun CameraScreen(
 
     fun executeCaptureAction() {
         val current = viewModel.uiState.value
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (current.shutterSoundEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when {
             current.captureMode == CaptureMode.VIDEO -> {
                 controller.toggleVideoRecording(
@@ -271,6 +271,10 @@ fun CameraScreen(
             flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
             isVideoMode = uiState.captureMode == CaptureMode.VIDEO
         )
+    }
+
+    LaunchedEffect(uiState.shutterSoundEnabled) {
+        controller.soundEnabled = uiState.shutterSoundEnabled
     }
 
     LaunchedEffect(uiState.flashOption) {
@@ -449,6 +453,7 @@ fun CameraScreen(
                 onToggleAspectRatio = viewModel::toggleAspectRatio,
                 onToggleGrid = viewModel::toggleGrid,
                 onToggleHorizonLevel = viewModel::toggleHorizonLevel,
+                onToggleShutterSound = viewModel::toggleShutterSound,
                 onOpenInspector = { viewModel.setInspectorSheetVisible(true) }
             )
         }

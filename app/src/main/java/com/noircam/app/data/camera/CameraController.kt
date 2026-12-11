@@ -74,6 +74,11 @@ class CameraController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val postProcessExecutor = Executors.newFixedThreadPool(2)
     private var captureRotation = Surface.ROTATION_0
+    var soundEnabled = true
+
+    private fun playSound(type: Int) {
+        if (soundEnabled) sound.play(type)
+    }
     private var liveActive = false
     private var liveCapturing = false
     private var rollingRecording: Recording? = null
@@ -126,7 +131,8 @@ class CameraController(
         previewView: PreviewView,
         state: CameraUiState,
         onCapabilitiesProbed: (DeviceCapabilityReport) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        safeMode: Boolean = false
     ) {
         val provider = cameraProvider ?: return
 
@@ -199,17 +205,23 @@ class CameraController(
 
             val previewResolutionSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(aspectRatioStrategy)
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        previewTargetSize,
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
-                    )
-                )
+                .apply {
+                    if (!safeMode) {
+                        setResolutionStrategy(
+                            ResolutionStrategy(
+                                previewTargetSize,
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                    }
+                }
                 .build()
 
             val photoResolutionSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(aspectRatioStrategy)
-                .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                .apply {
+                    if (!safeMode) setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                }
                 .build()
 
             val oisUnlocked = report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)
@@ -417,7 +429,11 @@ class CameraController(
                 previewView.post { focusCenter(previewView) }
             }
         } catch (e: Exception) {
-            onError("Gagal menghubungkan kamera: ${e.localizedMessage}")
+            if (!safeMode) {
+                bindCamera(lifecycleOwner, previewView, state, onCapabilitiesProbed, onError, true)
+            } else {
+                onError("Gagal menghubungkan kamera: ${e.localizedMessage}")
+            }
         }
     }
 
@@ -471,7 +487,7 @@ class CameraController(
             return
         }
 
-        sound.play(MediaActionSound.SHUTTER_CLICK)
+        playSound(MediaActionSound.SHUTTER_CLICK)
         val spec = state.capabilityReport.spec
         val useAi = state.captureMode == CaptureMode.AI_PHOTO || state.highQualityPhoto
         val needsPostProcess = useAi ||
@@ -729,7 +745,7 @@ class CameraController(
         }
 
         onStillCapturedFlash()
-        sound.play(MediaActionSound.SHUTTER_CLICK)
+        playSound(MediaActionSound.SHUTTER_CLICK)
         capture.takePicture(
             ImageCapture.OutputFileOptions.Builder(tempJpeg).build(),
             mainExecutor,
@@ -757,7 +773,7 @@ class CameraController(
         if (existing != null) {
             existing.stop()
             activeRecording = null
-            sound.play(MediaActionSound.STOP_VIDEO_RECORDING)
+            playSound(MediaActionSound.STOP_VIDEO_RECORDING)
             return
         }
 
@@ -794,7 +810,7 @@ class CameraController(
         activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> {
-                    sound.play(MediaActionSound.START_VIDEO_RECORDING)
+                    playSound(MediaActionSound.START_VIDEO_RECORDING)
                     onRecordingStarted()
                 }
                 is VideoRecordEvent.Status -> {
