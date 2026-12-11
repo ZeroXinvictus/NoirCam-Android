@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noircam.app.domain.model.AspectRatioOption
+import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.CapabilityState
 import com.noircam.app.domain.model.CaptureMode
@@ -12,8 +13,10 @@ import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.FocusPointUi
 import com.noircam.app.domain.model.FrameRateOption
+import com.noircam.app.domain.model.TimerOption
 import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.domain.model.VideoResolution
+import com.noircam.app.domain.model.WhiteBalancePreset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +32,7 @@ class CameraViewModel : ViewModel() {
 
     private var bannerJob: Job? = null
     private var focusJob: Job? = null
+    private var timerJob: Job? = null
 
     fun onCapabilitiesProbed(report: DeviceCapabilityReport) {
         _uiState.update { current ->
@@ -52,15 +56,15 @@ class CameraViewModel : ViewModel() {
 
             val validStab = current.stabilizationEnabled && anyStabUnlocked
             val validLive = current.livePhotoEnabled && report.isUnlocked(FeatureKey.LIVE_PHOTO)
-            val validHdr = current.hdrEnabled && report.isUnlocked(FeatureKey.HDR_PHOTO)
             val validFlash = if (report.isUnlocked(FeatureKey.FLASH_UNIT)) current.flashOption else FlashOption.OFF
             val validHorizon = current.horizonLevelEnabled && report.isUnlocked(FeatureKey.GYRO_HORIZON)
             val validUltraWide = current.isUltraWideActive && report.isUnlocked(FeatureKey.ULTRAWIDE_0_5X)
-
-            val validMode = when {
-                current.captureMode == CaptureMode.NIGHT && !report.isUnlocked(FeatureKey.NIGHT_MODE) -> CaptureMode.PHOTO
-                current.captureMode == CaptureMode.PRO && !report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL) -> CaptureMode.PHOTO
-                else -> current.captureMode
+            val validMode = if (current.captureMode == CaptureMode.PRO &&
+                !report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL)
+            ) {
+                CaptureMode.PHOTO
+            } else {
+                current.captureMode
             }
 
             val clampedZoom = current.zoomRatio.coerceIn(
@@ -76,7 +80,6 @@ class CameraViewModel : ViewModel() {
                 selectedFrameRate = validFps,
                 stabilizationEnabled = validStab,
                 livePhotoEnabled = validLive,
-                hdrEnabled = validHdr,
                 flashOption = validFlash,
                 horizonLevelEnabled = validHorizon,
                 zoomRatio = clampedZoom
@@ -97,7 +100,7 @@ class CameraViewModel : ViewModel() {
         bannerJob?.cancel()
         _uiState.update { it.copy(statusBannerMessage = message) }
         bannerJob = viewModelScope.launch {
-            delay(2800)
+            delay(2600)
             _uiState.update { it.copy(statusBannerMessage = null) }
         }
     }
@@ -109,11 +112,12 @@ class CameraViewModel : ViewModel() {
             showLockedNotice(FeatureKey.PRO_MANUAL_CONTROL)
             return
         }
-        if (mode == CaptureMode.NIGHT && !report.isUnlocked(FeatureKey.NIGHT_MODE)) {
-            showLockedNotice(FeatureKey.NIGHT_MODE)
-            return
+        _uiState.update {
+            it.copy(
+                captureMode = mode,
+                showFilterStrip = if (mode == CaptureMode.VIDEO) false else it.showFilterStrip
+            )
         }
-        _uiState.update { it.copy(captureMode = mode) }
     }
 
     fun selectUltraWide05x() {
@@ -155,6 +159,21 @@ class CameraViewModel : ViewModel() {
         }
     }
 
+    fun updateZoomPinch(ratio: Float) {
+        val spec = _uiState.value.capabilityReport.spec
+        val clamped = ratio.coerceIn(spec.minZoomRatio, spec.maxZoomRatio)
+        _uiState.update {
+            it.copy(
+                isUltraWideActive = if (spec.ultraWideSupportType == UltraWideSupportType.LOGICAL_ZOOM) {
+                    clamped < 0.85f
+                } else {
+                    it.isUltraWideActive
+                },
+                zoomRatio = clamped
+            )
+        }
+    }
+
     fun selectResolution(resolution: VideoResolution) {
         if (_uiState.value.isRecording) return
         val report = _uiState.value.capabilityReport
@@ -176,6 +195,51 @@ class CameraViewModel : ViewModel() {
         showBanner("Frame rate ${option.label}")
     }
 
+    fun selectFilter(filter: CameraFilter) {
+        _uiState.update { it.copy(selectedFilter = filter) }
+    }
+
+    fun toggleFilterStrip() {
+        if (_uiState.value.captureMode == CaptureMode.VIDEO) {
+            showBanner("Filter warna tersedia di mode Foto, Malam, Siang, Fokus, dan Pro")
+            return
+        }
+        _uiState.update { it.copy(showFilterStrip = !it.showFilterStrip) }
+    }
+
+    fun cycleTimer() {
+        if (_uiState.value.isRecording) return
+        val next = when (_uiState.value.timerOption) {
+            TimerOption.OFF -> TimerOption.SEC_3
+            TimerOption.SEC_3 -> TimerOption.SEC_10
+            TimerOption.SEC_10 -> TimerOption.OFF
+        }
+        _uiState.update { it.copy(timerOption = next) }
+        showBanner(if (next == TimerOption.OFF) "Timer mati" else "Timer ${next.seconds} detik")
+    }
+
+    fun startTimerCountdown(onFinished: () -> Unit) {
+        val seconds = _uiState.value.timerOption.seconds
+        if (seconds <= 0) {
+            onFinished()
+            return
+        }
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            for (sec in seconds downTo 1) {
+                _uiState.update { it.copy(timerCountdownSec = sec) }
+                delay(1000L)
+            }
+            _uiState.update { it.copy(timerCountdownSec = 0) }
+            onFinished()
+        }
+    }
+
+    fun cancelTimerCountdown() {
+        timerJob?.cancel()
+        _uiState.update { it.copy(timerCountdownSec = 0) }
+    }
+
     fun toggleLivePhoto() {
         if (_uiState.value.isRecording || _uiState.value.isCapturingLivePhoto) return
         if (!_uiState.value.capabilityReport.isUnlocked(FeatureKey.LIVE_PHOTO)) {
@@ -183,18 +247,8 @@ class CameraViewModel : ViewModel() {
             return
         }
         val next = !_uiState.value.livePhotoEnabled
-        _uiState.update {
-            it.copy(
-                livePhotoEnabled = next,
-                hdrEnabled = if (next) false else it.hdrEnabled
-            )
-        }
-        showBanner(if (next) "Live Photo aktif (3 detik)" else "Live Photo nonaktif")
-    }
-
-    fun onLivePhotoFallback() {
-        _uiState.update { it.copy(livePhotoEnabled = false) }
-        showBanner("Driver kamera menolak 3 stream simultan; Live Photo dimatikan.")
+        _uiState.update { it.copy(livePhotoEnabled = next) }
+        showBanner(if (next) "Live Photo aktif" else "Live Photo nonaktif")
     }
 
     fun toggleStabilization() {
@@ -210,23 +264,14 @@ class CameraViewModel : ViewModel() {
         }
         val next = !_uiState.value.stabilizationEnabled
         _uiState.update { it.copy(stabilizationEnabled = next) }
-        showBanner(if (next) "Stabilisasi aktif" else "Stabilisasi nonaktif")
+        showBanner(if (next) "Stabilisasi video aktif" else "Stabilisasi video mati")
     }
 
     fun toggleHdr() {
         if (_uiState.value.isRecording) return
-        if (!_uiState.value.capabilityReport.isUnlocked(FeatureKey.HDR_PHOTO)) {
-            showLockedNotice(FeatureKey.HDR_PHOTO)
-            return
-        }
         val next = !_uiState.value.hdrEnabled
-        _uiState.update {
-            it.copy(
-                hdrEnabled = next,
-                livePhotoEnabled = if (next) false else it.livePhotoEnabled
-            )
-        }
-        showBanner(if (next) "HDR aktif" else "HDR nonaktif")
+        _uiState.update { it.copy(hdrEnabled = next) }
+        showBanner(if (next) "HDR aktif" else "HDR mati")
     }
 
     fun cycleFlash() {
@@ -245,7 +290,12 @@ class CameraViewModel : ViewModel() {
     fun toggleHighQualityPhoto() {
         val next = !_uiState.value.highQualityPhoto
         _uiState.update { it.copy(highQualityPhoto = next) }
-        showBanner(if (next) "Kualitas Foto: HD Maksimum" else "Kualitas Foto: Cepat")
+        showBanner(if (next) "Kualitas Foto: HD Penuh" else "Kualitas Foto: Cepat")
+    }
+
+    fun toggleMirrorFrontPhoto() {
+        val next = !_uiState.value.mirrorFrontPhoto
+        _uiState.update { it.copy(mirrorFrontPhoto = next) }
     }
 
     fun toggleAspectRatio() {
@@ -270,6 +320,18 @@ class CameraViewModel : ViewModel() {
         _uiState.update { it.copy(horizonLevelEnabled = !it.horizonLevelEnabled) }
     }
 
+    fun selectWhiteBalance(preset: WhiteBalancePreset) {
+        _uiState.update { it.copy(whiteBalance = preset) }
+    }
+
+    fun updateManualFocus(ratio: Float) {
+        _uiState.update { it.copy(manualFocusRatio = ratio.coerceIn(0f, 1f)) }
+    }
+
+    fun updateFocusBlurIntensity(value: Float) {
+        _uiState.update { it.copy(focusBlurIntensity = value.coerceIn(0f, 1f)) }
+    }
+
     fun switchCamera() {
         if (_uiState.value.isRecording || _uiState.value.isCapturingLivePhoto) return
         _uiState.update {
@@ -277,22 +339,9 @@ class CameraViewModel : ViewModel() {
                 isFrontCamera = !it.isFrontCamera,
                 isUltraWideActive = false,
                 zoomRatio = 1.0f,
-                exposureIndex = 0
-            )
-        }
-    }
-
-    fun updateZoomPinch(ratio: Float) {
-        val spec = _uiState.value.capabilityReport.spec
-        val clamped = ratio.coerceIn(spec.minZoomRatio, spec.maxZoomRatio)
-        _uiState.update {
-            it.copy(
-                isUltraWideActive = if (spec.ultraWideSupportType == UltraWideSupportType.LOGICAL_ZOOM) {
-                    clamped < 0.85f
-                } else {
-                    it.isUltraWideActive
-                },
-                zoomRatio = clamped
+                exposureIndex = 0,
+                isAeAfLocked = false,
+                focusPoint = null
             )
         }
     }
@@ -303,13 +352,25 @@ class CameraViewModel : ViewModel() {
         _uiState.update { it.copy(exposureIndex = index.coerceIn(range.first, range.last)) }
     }
 
-    fun onFocusTapped(x: Float, y: Float) {
+    fun onFocusTapped(x: Float, y: Float, lock: Boolean) {
         focusJob?.cancel()
-        _uiState.update { it.copy(focusPoint = FocusPointUi(x, y)) }
-        focusJob = viewModelScope.launch {
-            delay(1600)
-            _uiState.update { it.copy(focusPoint = null) }
+        _uiState.update {
+            it.copy(
+                focusPoint = FocusPointUi(x, y, isLocked = lock),
+                isAeAfLocked = lock
+            )
         }
+        if (!lock) {
+            focusJob = viewModelScope.launch {
+                delay(1800)
+                _uiState.update { it.copy(focusPoint = null) }
+            }
+        }
+    }
+
+    fun clearFocusLock() {
+        focusJob?.cancel()
+        _uiState.update { it.copy(isAeAfLocked = false, focusPoint = null) }
     }
 
     fun onHorizonUpdated(rollDegrees: Float, isLevel: Boolean) {
@@ -334,6 +395,7 @@ class CameraViewModel : ViewModel() {
                 isCapturingPhoto = false,
                 isCapturingLivePhoto = false,
                 isRecording = false,
+                isRecordingPaused = false,
                 recordingDurationSec = 0L,
                 lastCapturedUri = uri ?: it.lastCapturedUri
             )
@@ -347,7 +409,19 @@ class CameraViewModel : ViewModel() {
     }
 
     fun onRecordingStarted() {
-        _uiState.update { it.copy(isRecording = true, recordingDurationSec = 0L) }
+        _uiState.update {
+            it.copy(
+                isRecording = true,
+                isRecordingPaused = false,
+                recordingDurationSec = 0L
+            )
+        }
+    }
+
+    fun toggleRecordingPaused(): Boolean {
+        val next = !_uiState.value.isRecordingPaused
+        _uiState.update { it.copy(isRecordingPaused = next) }
+        return next
     }
 
     fun onRecordingTick(seconds: Long) {
@@ -358,6 +432,7 @@ class CameraViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 isRecording = false,
+                isRecordingPaused = false,
                 isCapturingLivePhoto = false,
                 recordingDurationSec = 0L
             )

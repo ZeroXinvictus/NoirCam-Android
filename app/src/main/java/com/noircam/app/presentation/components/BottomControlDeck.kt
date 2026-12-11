@@ -1,26 +1,38 @@
 package com.noircam.app.presentation.components
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.util.Size
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,16 +40,27 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
+import com.noircam.app.domain.model.WhiteBalancePreset
 import com.noircam.app.presentation.theme.NoirPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -48,8 +71,13 @@ fun BottomControlDeck(
     onSelectMode: (CaptureMode) -> Unit,
     onSelectUltraWide05x: () -> Unit,
     onSelectZoom: (Float) -> Unit,
+    onSelectFilter: (CameraFilter) -> Unit,
     onExposureChanged: (Int) -> Unit,
+    onSelectWhiteBalance: (WhiteBalancePreset) -> Unit,
+    onManualFocusChanged: (Float) -> Unit,
+    onFocusBlurChanged: (Float) -> Unit,
     onShutterPressed: () -> Unit,
+    onTogglePauseRecording: () -> Unit,
     onSwitchCamera: () -> Unit,
     onOpenGallery: () -> Unit,
     modifier: Modifier = Modifier
@@ -57,14 +85,12 @@ fun BottomControlDeck(
     val report = state.capabilityReport
     val spec = report.spec
     val proUnlocked = report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL)
-    val nightUnlocked = report.isUnlocked(FeatureKey.NIGHT_MODE)
     val ultraWideUnlocked = report.isUnlocked(FeatureKey.ULTRAWIDE_0_5X)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Floating Lens / Zoom Pill (0.5x | 1x | 2x | 5x) right above the dark deck
         if (!state.isFrontCamera) {
             FlagshipZoomBar(
                 isUltraWideActive = state.isUltraWideActive,
@@ -74,63 +100,55 @@ fun BottomControlDeck(
                 onSelectUltraWide = onSelectUltraWide05x,
                 onSelectZoom = onSelectZoom
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        // Main Dark Camera Deck
+        if (state.showFilterStrip && state.captureMode != CaptureMode.VIDEO) {
+            FilterStripBar(
+                selectedFilter = state.selectedFilter,
+                onSelectFilter = onSelectFilter
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(NoirPalette.DeckBackground)
                 .navigationBarsPadding()
-                .padding(top = 14.dp, bottom = 22.dp, start = 24.dp, end = 24.dp),
+                .padding(top = 12.dp, bottom = 20.dp, start = 20.dp, end = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Pro Exposure Bar (visible in PRO mode when supported)
-            if (state.captureMode == CaptureMode.PRO && spec.exposureRange.first != spec.exposureRange.last) {
-                val evValue = state.exposureIndex * spec.exposureStep
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WbSunny,
-                        contentDescription = "Exposure",
-                        tint = NoirPalette.CameraAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = String.format(Locale.US, "%+.1f", evValue),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NoirPalette.CameraAccent,
-                        modifier = Modifier.width(38.dp)
-                    )
-                    Slider(
-                        value = state.exposureIndex.toFloat(),
-                        onValueChange = { onExposureChanged(it.roundToInt()) },
-                        valueRange = spec.exposureRange.first.toFloat()..spec.exposureRange.last.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = NoirPalette.CameraAccent,
-                            activeTrackColor = NoirPalette.CameraAccent,
-                            inactiveTrackColor = NoirPalette.BorderHairline
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            if (state.captureMode == CaptureMode.FOCUS) {
+                FocusModeControlBar(
+                    hasHardwareManualFocus = spec.hasHardwareManualFocus,
+                    manualFocusRatio = state.manualFocusRatio,
+                    focusBlurIntensity = state.focusBlurIntensity,
+                    onManualFocusChanged = onManualFocusChanged,
+                    onFocusBlurChanged = onFocusBlurChanged
+                )
             }
 
-            // Classic Horizontal Camera Mode Selector (Malam | Video | Foto | Pro)
+            if (state.captureMode == CaptureMode.PRO) {
+                ProModeControlBar(
+                    exposureIndex = state.exposureIndex,
+                    exposureRange = spec.exposureRange,
+                    exposureStep = spec.exposureStep,
+                    selectedWhiteBalance = state.whiteBalance,
+                    onExposureChanged = onExposureChanged,
+                    onSelectWhiteBalance = onSelectWhiteBalance
+                )
+            }
+
             Row(
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CaptureMode.entries.forEach { mode ->
                     val isSelected = state.captureMode == mode
-                    val isLocked = (mode == CaptureMode.PRO && !proUnlocked) ||
-                        (mode == CaptureMode.NIGHT && !nightUnlocked)
+                    val isLocked = mode == CaptureMode.PRO && !proUnlocked
 
                     Column(
                         modifier = Modifier
@@ -174,33 +192,37 @@ fun BottomControlDeck(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Primary Shutter Row: Gallery | Precision Shutter | Flip Camera
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Gallery Button
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(NoirPalette.SurfaceCard)
-                        .border(1.dp, NoirPalette.BorderHairline, CircleShape)
-                        .clickable(onClick = onOpenGallery),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PhotoLibrary,
-                        contentDescription = "Galeri",
-                        tint = NoirPalette.TextPrimary,
-                        modifier = Modifier.size(22.dp)
+                if (state.isRecording) {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(NoirPalette.SurfaceCard)
+                            .border(1.dp, NoirPalette.BorderHairline, CircleShape)
+                            .clickable(onClick = onTogglePauseRecording),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (state.isRecordingPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                            contentDescription = if (state.isRecordingPaused) "Lanjutkan" else "Jeda",
+                            tint = NoirPalette.TextPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                } else {
+                    GalleryThumbnailButton(
+                        lastCapturedUri = state.lastCapturedUri,
+                        onClick = onOpenGallery
                     )
                 }
 
-                // Precision Flagship Shutter Button
                 FlagshipShutterButton(
                     isVideoMode = state.captureMode == CaptureMode.VIDEO,
                     isRecording = state.isRecording,
@@ -209,7 +231,6 @@ fun BottomControlDeck(
                     onClick = onShutterPressed
                 )
 
-                // Switch Front / Back Lens
                 Box(
                     modifier = Modifier
                         .size(50.dp)
@@ -239,6 +260,184 @@ fun BottomControlDeck(
 }
 
 @Composable
+private fun GalleryThumbnailButton(
+    lastCapturedUri: Uri?,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var thumbBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(lastCapturedUri) {
+        if (lastCapturedUri == null) {
+            thumbBitmap = null
+            return@LaunchedEffect
+        }
+        thumbBitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    context.contentResolver.loadThumbnail(lastCapturedUri, Size(128, 128), null)
+                } else {
+                    context.contentResolver.openInputStream(lastCapturedUri)?.use { stream ->
+                        val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                        BitmapFactory.decodeStream(stream, null, opts)
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(50.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(NoirPalette.SurfaceCard)
+            .border(1.dp, NoirPalette.BorderHairline, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        val bmp = thumbBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "Foto Terakhir",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.PhotoLibrary,
+                contentDescription = "Galeri",
+                tint = NoirPalette.TextPrimary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusModeControlBar(
+    hasHardwareManualFocus: Boolean,
+    manualFocusRatio: Float,
+    focusBlurIntensity: Float,
+    onManualFocusChanged: (Float) -> Unit,
+    onFocusBlurChanged: (Float) -> Unit
+) {
+    val value = if (hasHardwareManualFocus) manualFocusRatio else focusBlurIntensity
+    val label = if (hasHardwareManualFocus) {
+        if (manualFocusRatio <= 0.02f) "Auto" else String.format(Locale.US, "%.0f%%", manualFocusRatio * 100f)
+    } else {
+        String.format(Locale.US, "Fokus %.0f%%", focusBlurIntensity * 100f)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.CenterFocusWeak,
+            contentDescription = "Fokus",
+            tint = NoirPalette.CameraAccent,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = NoirPalette.CameraAccent,
+            modifier = Modifier.width(66.dp)
+        )
+        Slider(
+            value = value,
+            onValueChange = {
+                if (hasHardwareManualFocus) onManualFocusChanged(it) else onFocusBlurChanged(it)
+            },
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = NoirPalette.CameraAccent,
+                activeTrackColor = NoirPalette.CameraAccent,
+                inactiveTrackColor = NoirPalette.BorderHairline
+            ),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ProModeControlBar(
+    exposureIndex: Int,
+    exposureRange: IntRange,
+    exposureStep: Float,
+    selectedWhiteBalance: WhiteBalancePreset,
+    onExposureChanged: (Int) -> Unit,
+    onSelectWhiteBalance: (WhiteBalancePreset) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        if (exposureRange.first != exposureRange.last) {
+            val evValue = exposureIndex * exposureStep
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WbSunny,
+                    contentDescription = "Exposure",
+                    tint = NoirPalette.CameraAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = String.format(Locale.US, "%+.1f", evValue),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NoirPalette.CameraAccent,
+                    modifier = Modifier.width(38.dp)
+                )
+                Slider(
+                    value = exposureIndex.toFloat(),
+                    onValueChange = { onExposureChanged(it.roundToInt()) },
+                    valueRange = exposureRange.first.toFloat()..exposureRange.last.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = NoirPalette.CameraAccent,
+                        activeTrackColor = NoirPalette.CameraAccent,
+                        inactiveTrackColor = NoirPalette.BorderHairline
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WhiteBalancePreset.entries.forEach { wb ->
+                val selected = wb == selectedWhiteBalance
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) NoirPalette.CameraAccent else NoirPalette.SurfaceCard)
+                        .clickable { onSelectWhiteBalance(wb) }
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = wb.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) NoirPalette.Background else NoirPalette.TextSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FlagshipZoomBar(
     isUltraWideActive: Boolean,
     ultraWideUnlocked: Boolean,
@@ -255,7 +454,6 @@ private fun FlagshipZoomBar(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 0.5x Ultra-Wide Button (Unlocked or Locked with clear Lock badge)
         ZoomCircleChip(
             label = "0.5",
             isSelected = isUltraWideActive && ultraWideUnlocked,
@@ -263,28 +461,24 @@ private fun FlagshipZoomBar(
             onClick = onSelectUltraWide
         )
 
-        // 1x Main Lens
         ZoomCircleChip(
-            label = if (!isUltraWideActive && abs(currentZoom - 1.0f) < 0.25f) "1x" else "1",
-            isSelected = !isUltraWideActive && abs(currentZoom - 1.0f) < 0.25f,
+            label = "1.0",
+            isSelected = !isUltraWideActive && abs(currentZoom - 1.0f) < 0.35f,
             isLocked = false,
             onClick = { onSelectZoom(1.0f) }
         )
 
-        // 2x Zoom
-        if (maxZoom >= 2.0f) {
-            ZoomCircleChip(
-                label = if (!isUltraWideActive && abs(currentZoom - 2.0f) < 0.35f) "2x" else "2",
-                isSelected = !isUltraWideActive && abs(currentZoom - 2.0f) < 0.35f,
-                isLocked = false,
-                onClick = { onSelectZoom(2.0f) }
-            )
-        }
+        val supports2x = maxZoom >= 1.9f
+        ZoomCircleChip(
+            label = "2.0",
+            isSelected = !isUltraWideActive && abs(currentZoom - 2.0f) < 0.5f && supports2x,
+            isLocked = !supports2x,
+            onClick = { onSelectZoom(2.0f) }
+        )
 
-        // 5x Zoom (if supported)
         if (maxZoom >= 5.0f) {
             ZoomCircleChip(
-                label = if (!isUltraWideActive && currentZoom >= 4.5f) "5x" else "5",
+                label = "5.0",
                 isSelected = !isUltraWideActive && currentZoom >= 4.5f,
                 isLocked = false,
                 onClick = { onSelectZoom(5.0f) }
@@ -300,11 +494,8 @@ private fun ZoomCircleChip(
     isLocked: Boolean,
     onClick: () -> Unit
 ) {
-    val size = if (isSelected) 38.dp else 34.dp
-    val bg = when {
-        isSelected -> NoirPalette.SurfaceCard
-        else -> Color.Transparent
-    }
+    val size = if (isSelected) 40.dp else 36.dp
+    val bg = if (isSelected) NoirPalette.SurfaceCard else Color.Transparent
     val textColor = when {
         isLocked -> NoirPalette.LockedText
         isSelected -> NoirPalette.CameraAccent
@@ -326,9 +517,9 @@ private fun ZoomCircleChip(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Lock,
-                    contentDescription = "0.5x Terkunci",
+                    contentDescription = "Terkunci",
                     tint = NoirPalette.LockedText,
-                    modifier = Modifier.size(10.dp)
+                    modifier = Modifier.size(9.dp)
                 )
                 Text(
                     text = label,

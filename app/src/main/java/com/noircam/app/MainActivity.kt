@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,8 +21,11 @@ import androidx.core.content.ContextCompat
 import com.noircam.app.presentation.screen.CameraScreen
 import com.noircam.app.presentation.screen.PermissionScreen
 import com.noircam.app.presentation.theme.NoirCamTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class MainActivity : ComponentActivity() {
+
+    private val volumeShutterEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +39,14 @@ class MainActivity : ComponentActivity() {
                 NoirCamRoot()
             }
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            volumeShutterEvents.tryEmit(Unit)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     @Composable
@@ -75,7 +87,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (hasCameraPermission) {
-            CameraScreen()
+            CameraScreen(volumeShutterEvents = volumeShutterEvents)
         } else {
             PermissionScreen(
                 onRequestPermission = { permissionLauncher.launch(requiredPermissions) }

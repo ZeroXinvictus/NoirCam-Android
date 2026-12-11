@@ -10,12 +10,10 @@ android {
 
     defaultConfig {
         applicationId = "com.noircam.app"
-        // minSdk 24 (Android 7.0 Nougat) supports ~97%+ of active Android devices
-        // with full native Camera2 and CameraX capability probing.
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "3.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -62,6 +60,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.exifinterface)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -70,7 +69,6 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
-    // CameraX + Camera2 Interop + Hardware Extensions
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

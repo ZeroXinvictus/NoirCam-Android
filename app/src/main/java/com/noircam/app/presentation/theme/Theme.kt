@@ -12,22 +12,22 @@ import androidx.compose.ui.unit.sp
 
 object NoirPalette {
     val Background = Color(0xFF000000)
-    val DeckBackground = Color(0xD90B0B0E)
-    val Surface = Color(0xFF141418)
-    val SurfaceCard = Color(0xFF1E1E24)
-    val SurfacePill = Color(0x9916161B)
-    val BorderHairline = Color(0xFF2C2C35)
+    val DeckBackground = Color(0xEB0A0A0C)
+    val TopBarBackground = Color(0x99000000)
+    val Surface = Color(0xFF141417)
+    val SurfaceCard = Color(0xFF1E1E23)
+    val SurfacePill = Color(0xB316161B)
+    val BorderHairline = Color(0xFF2B2B33)
 
     val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFA0A0AC)
-    val TextMuted = Color(0xFF6B6B76)
+    val TextSecondary = Color(0xFF9D9DA8)
+    val TextMuted = Color(0xFF6B6B75)
 
-    // Classic flagship camera warm amber accent for active modes, Live Photo, and focus
     val CameraAccent = Color(0xFFFFD60A)
     val CameraAccentSoft = Color(0x29FFD60A)
 
-    val LockedSurface = Color(0xFF17171C)
-    val LockedText = Color(0xFF5A5A66)
+    val LockedSurface = Color(0xFF17171B)
+    val LockedText = Color(0xFF5A5A64)
 
     val UnlockedGreen = Color(0xFF34D399)
     val RecordRed = Color(0xFFFF3B30)
@@ -49,17 +49,21 @@ private val NoirColorScheme = darkColorScheme(
 )
 
 private val NoirTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Light,
+        fontSize = 72.sp
+    ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
+        fontSize = 18.sp,
         letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        letterSpacing = 0.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -83,13 +87,13 @@ private val NoirTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.15.sp
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        letterSpacing = 0.15.sp
+        letterSpacing = 0.1.sp
     )
 )
 

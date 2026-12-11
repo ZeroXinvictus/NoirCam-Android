@@ -32,22 +32,27 @@ import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.UltraWideSupportType
+import com.noircam.app.presentation.components.AeAfLockBadge
 import com.noircam.app.presentation.components.BottomControlDeck
 import com.noircam.app.presentation.components.FeatureControlSheet
 import com.noircam.app.presentation.components.FocusReticleOverlay
 import com.noircam.app.presentation.components.HardwareInspectorSheet
 import com.noircam.app.presentation.components.HorizonStabilizerOverlay
 import com.noircam.app.presentation.components.LiveCaptureIndicatorBadge
+import com.noircam.app.presentation.components.LiveFilterPreviewWash
 import com.noircam.app.presentation.components.RecordingTimerBadge
 import com.noircam.app.presentation.components.RuleOfThirdsGridOverlay
 import com.noircam.app.presentation.components.ShutterFlashOverlay
 import com.noircam.app.presentation.components.StatusBannerOverlay
+import com.noircam.app.presentation.components.TimerCountdownOverlay
 import com.noircam.app.presentation.components.TopControlBar
 import com.noircam.app.presentation.theme.NoirPalette
 import com.noircam.app.presentation.viewmodel.CameraViewModel
+import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun CameraScreen(
+    volumeShutterEvents: SharedFlow<Unit>,
     viewModel: CameraViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -69,6 +74,73 @@ fun CameraScreen(
     }
 
     var cameraReady by remember { mutableStateOf(false) }
+
+    fun executeCaptureAction() {
+        val current = viewModel.uiState.value
+        when {
+            current.captureMode == CaptureMode.VIDEO -> {
+                controller.toggleVideoRecording(
+                    onRecordingStarted = viewModel::onRecordingStarted,
+                    onDurationTick = viewModel::onRecordingTick,
+                    onRecordingFinalized = { uri, err ->
+                        if (err != null) {
+                            viewModel.onRecordingStoppedWithError(err)
+                        } else {
+                            viewModel.onMediaSaved(uri, isVideo = true)
+                        }
+                    }
+                )
+            }
+
+            current.captureMode == CaptureMode.PHOTO &&
+                current.livePhotoEnabled &&
+                current.capabilityReport.isUnlocked(FeatureKey.LIVE_PHOTO) -> {
+                if (current.isCapturingLivePhoto) return
+                viewModel.setCapturingLivePhoto(true)
+                controller.captureLivePhoto(
+                    state = current,
+                    onStillCapturedFlash = { viewModel.triggerShutterFlash() },
+                    onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false, isLivePhoto = true) },
+                    onError = { err ->
+                        viewModel.setCapturingLivePhoto(false)
+                        viewModel.showBanner(err)
+                    }
+                )
+            }
+
+            else -> {
+                if (current.isCapturingPhoto) return
+                viewModel.setCapturingPhoto(true)
+                viewModel.triggerShutterFlash()
+                controller.capturePhoto(
+                    state = current,
+                    onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false) },
+                    onError = { err ->
+                        viewModel.setCapturingPhoto(false)
+                        viewModel.showBanner(err)
+                    }
+                )
+            }
+        }
+    }
+
+    fun triggerShutterWithTimer() {
+        if (uiState.timerCountdownSec > 0) {
+            viewModel.cancelTimerCountdown()
+            return
+        }
+        if (uiState.captureMode == CaptureMode.VIDEO) {
+            executeCaptureAction()
+        } else {
+            viewModel.startTimerCountdown { executeCaptureAction() }
+        }
+    }
+
+    LaunchedEffect(volumeShutterEvents) {
+        volumeShutterEvents.collect {
+            triggerShutterWithTimer()
+        }
+    }
 
     DisposableEffect(Unit) {
         controller.initialize(
@@ -92,7 +164,6 @@ fun CameraScreen(
         }
     }
 
-    // Rebind when structural camera configuration or dedicated 0.5x physical lens changes
     val useDedicatedUltraWideKey = uiState.isUltraWideActive &&
         uiState.capabilityReport.spec.ultraWideSupportType == UltraWideSupportType.DEDICATED_CAMERA_ID
 
@@ -116,7 +187,6 @@ fun CameraScreen(
             previewView = previewView,
             state = uiState,
             onCapabilitiesProbed = { report -> viewModel.onCapabilitiesProbed(report) },
-            onLivePhotoFallback = { viewModel.onLivePhotoFallback() },
             onError = { err -> viewModel.showBanner(err) }
         )
         if (uiState.captureMode == CaptureMode.VIDEO) {
@@ -132,6 +202,17 @@ fun CameraScreen(
 
     LaunchedEffect(uiState.exposureIndex) {
         controller.applyExposure(uiState.exposureIndex)
+    }
+
+    LaunchedEffect(uiState.whiteBalance) {
+        controller.applyWhiteBalance(uiState.whiteBalance)
+    }
+
+    LaunchedEffect(uiState.manualFocusRatio, uiState.captureMode) {
+        val spec = uiState.capabilityReport.spec
+        if (uiState.captureMode == CaptureMode.FOCUS && spec.hasHardwareManualFocus) {
+            controller.applyManualFocus(uiState.manualFocusRatio, spec.minFocusDistance)
+        }
     }
 
     Box(
@@ -151,12 +232,26 @@ fun CameraScreen(
                     }
                 }
                 .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        controller.tapToFocus(previewView, offset.x, offset.y)
-                        viewModel.onFocusTapped(offset.x, offset.y)
-                    }
+                    detectTapGestures(
+                        onTap = { offset ->
+                            if (uiState.isAeAfLocked) {
+                                controller.unlockFocusAndMetering()
+                                viewModel.clearFocusLock()
+                            }
+                            controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = false)
+                            viewModel.onFocusTapped(offset.x, offset.y, lock = false)
+                        },
+                        onLongPress = { offset ->
+                            controller.tapToFocus(previewView, offset.x, offset.y, lockFocus = true)
+                            viewModel.onFocusTapped(offset.x, offset.y, lock = true)
+                        }
+                    )
                 }
         )
+
+        if (uiState.captureMode != CaptureMode.VIDEO) {
+            LiveFilterPreviewWash(filter = uiState.selectedFilter)
+        }
 
         if (uiState.gridEnabled) {
             RuleOfThirdsGridOverlay()
@@ -171,6 +266,8 @@ fun CameraScreen(
 
         FocusReticleOverlay(focusPoint = uiState.focusPoint)
 
+        TimerCountdownOverlay(seconds = uiState.timerCountdownSec)
+
         ShutterFlashOverlay(flashTick = uiState.shutterFlashTick)
 
         TopControlBar(
@@ -178,12 +275,19 @@ fun CameraScreen(
             onCycleFlash = viewModel::cycleFlash,
             onToggleLivePhoto = viewModel::toggleLivePhoto,
             onToggleStabilization = viewModel::toggleStabilization,
+            onCycleTimer = viewModel::cycleTimer,
+            onToggleFilterStrip = viewModel::toggleFilterStrip,
             onOpenFeatureSheet = { viewModel.setFeatureSheetVisible(true) },
-            onOpenInspectorSheet = { viewModel.setInspectorSheetVisible(true) },
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        // iPhone-style LIVE badge while recording 3s Live Photo
+        AeAfLockBadge(
+            visible = uiState.isAeAfLocked && !uiState.isRecording && !uiState.isCapturingLivePhoto,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 98.dp)
+        )
+
         LiveCaptureIndicatorBadge(
             visible = uiState.isCapturingLivePhoto,
             modifier = Modifier
@@ -194,6 +298,7 @@ fun CameraScreen(
         if (uiState.isRecording) {
             RecordingTimerBadge(
                 durationSec = uiState.recordingDurationSec,
+                isPaused = uiState.isRecordingPaused,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 98.dp)
@@ -205,7 +310,7 @@ fun CameraScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(
-                    top = if (uiState.isRecording || uiState.isCapturingLivePhoto) 138.dp else 98.dp,
+                    top = if (uiState.isRecording || uiState.isCapturingLivePhoto || uiState.isAeAfLocked) 138.dp else 98.dp,
                     start = 20.dp,
                     end = 20.dp
                 )
@@ -216,50 +321,15 @@ fun CameraScreen(
             onSelectMode = viewModel::selectCaptureMode,
             onSelectUltraWide05x = viewModel::selectUltraWide05x,
             onSelectZoom = viewModel::selectStandardZoom,
+            onSelectFilter = viewModel::selectFilter,
             onExposureChanged = viewModel::updateExposure,
-            onShutterPressed = {
-                when {
-                    uiState.captureMode == CaptureMode.VIDEO -> {
-                        controller.toggleVideoRecording(
-                            onRecordingStarted = viewModel::onRecordingStarted,
-                            onDurationTick = viewModel::onRecordingTick,
-                            onRecordingFinalized = { uri, err ->
-                                if (err != null) {
-                                    viewModel.onRecordingStoppedWithError(err)
-                                } else {
-                                    viewModel.onMediaSaved(uri, isVideo = true)
-                                }
-                            }
-                        )
-                    }
-
-                    uiState.captureMode == CaptureMode.PHOTO &&
-                        uiState.livePhotoEnabled &&
-                        uiState.capabilityReport.isUnlocked(FeatureKey.LIVE_PHOTO) -> {
-                        if (uiState.isCapturingLivePhoto) return@BottomControlDeck
-                        viewModel.setCapturingLivePhoto(true)
-                        controller.captureLivePhoto(
-                            onStillCapturedFlash = { viewModel.triggerShutterFlash() },
-                            onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false, isLivePhoto = true) },
-                            onError = { err ->
-                                viewModel.setCapturingLivePhoto(false)
-                                viewModel.showBanner(err)
-                            }
-                        )
-                    }
-
-                    else -> {
-                        viewModel.setCapturingPhoto(true)
-                        viewModel.triggerShutterFlash()
-                        controller.capturePhoto(
-                            onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false) },
-                            onError = { err ->
-                                viewModel.setCapturingPhoto(false)
-                                viewModel.showBanner(err)
-                            }
-                        )
-                    }
-                }
+            onSelectWhiteBalance = viewModel::selectWhiteBalance,
+            onManualFocusChanged = viewModel::updateManualFocus,
+            onFocusBlurChanged = viewModel::updateFocusBlurIntensity,
+            onShutterPressed = { triggerShutterWithTimer() },
+            onTogglePauseRecording = {
+                val paused = viewModel.toggleRecordingPaused()
+                controller.setVideoRecordingPaused(paused)
             },
             onSwitchCamera = viewModel::switchCamera,
             onOpenGallery = {
@@ -283,6 +353,7 @@ fun CameraScreen(
                 onToggleStabilization = viewModel::toggleStabilization,
                 onToggleHdr = viewModel::toggleHdr,
                 onToggleHighQualityPhoto = viewModel::toggleHighQualityPhoto,
+                onToggleMirrorFront = viewModel::toggleMirrorFrontPhoto,
                 onToggleAspectRatio = viewModel::toggleAspectRatio,
                 onToggleGrid = viewModel::toggleGrid,
                 onToggleHorizonLevel = viewModel::toggleHorizonLevel,

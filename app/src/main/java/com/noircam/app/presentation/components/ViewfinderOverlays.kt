@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.FocusPointUi
 import com.noircam.app.presentation.theme.NoirPalette
 import kotlinx.coroutines.delay
@@ -39,18 +40,29 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
+fun LiveFilterPreviewWash(filter: CameraFilter) {
+    if (filter.previewTint != Color.Transparent) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(filter.previewTint)
+        )
+    }
+}
+
+@Composable
 fun ShutterFlashOverlay(flashTick: Long) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(flashTick) {
         if (flashTick > 0L) {
             visible = true
-            delay(90)
+            delay(85)
             visible = false
         }
     }
     val alpha by animateFloatAsState(
-        targetValue = if (visible) 0.45f else 0f,
-        animationSpec = tween(durationMillis = 120),
+        targetValue = if (visible) 0.48f else 0f,
+        animationSpec = tween(durationMillis = 110),
         label = "shutterFlashAlpha"
     )
     if (alpha > 0.01f) {
@@ -90,18 +102,18 @@ fun HorizonStabilizerOverlay(
         val guideColor = if (isAligned) {
             NoirPalette.CameraAccent.copy(alpha = 0.92f)
         } else {
-            Color.White.copy(alpha = 0.42f)
+            Color.White.copy(alpha = 0.40f)
         }
 
-        val tickStart = 52.dp.toPx()
-        val tickEnd = 68.dp.toPx()
+        val tickStart = 50.dp.toPx()
+        val tickEnd = 66.dp.toPx()
         val stroke = if (isAligned) 1.8.dp.toPx() else 1.2.dp.toPx()
 
         drawLine(guideColor, Offset(centerX - tickEnd, centerY), Offset(centerX - tickStart, centerY), stroke)
         drawLine(guideColor, Offset(centerX + tickStart, centerY), Offset(centerX + tickEnd, centerY), stroke)
 
         rotate(degrees = -rollDegrees, pivot = Offset(centerX, centerY)) {
-            val halfSpan = 36.dp.toPx()
+            val halfSpan = 34.dp.toPx()
             drawLine(guideColor, Offset(centerX - halfSpan, centerY), Offset(centerX + halfSpan, centerY), stroke)
         }
     }
@@ -110,6 +122,7 @@ fun HorizonStabilizerOverlay(
 @Composable
 fun FocusReticleOverlay(focusPoint: FocusPointUi?) {
     if (focusPoint == null) return
+    val ringSize = if (focusPoint.isLocked) 74.dp else 66.dp
     Box(
         modifier = Modifier
             .offset {
@@ -118,8 +131,12 @@ fun FocusReticleOverlay(focusPoint: FocusPointUi?) {
                     y = (focusPoint.y - 95f).roundToInt()
                 )
             }
-            .size(68.dp)
-            .border(1.5.dp, NoirPalette.CameraAccent, CircleShape),
+            .size(ringSize)
+            .border(
+                width = if (focusPoint.isLocked) 2.dp else 1.5.dp,
+                color = NoirPalette.CameraAccent,
+                shape = CircleShape
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -127,6 +144,46 @@ fun FocusReticleOverlay(focusPoint: FocusPointUi?) {
                 .size(6.dp)
                 .background(NoirPalette.CameraAccent, CircleShape)
         )
+    }
+}
+
+@Composable
+fun TimerCountdownOverlay(seconds: Int) {
+    if (seconds <= 0) return
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = seconds.toString(),
+            style = MaterialTheme.typography.displayLarge,
+            color = NoirPalette.TextPrimary
+        )
+    }
+}
+
+@Composable
+fun AeAfLockBadge(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .background(NoirPalette.CameraAccent, RoundedCornerShape(999.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "AE/AF LOCK",
+                style = MaterialTheme.typography.labelSmall,
+                color = NoirPalette.Background
+            )
+        }
     }
 }
 
@@ -165,6 +222,7 @@ fun LiveCaptureIndicatorBadge(
 @Composable
 fun RecordingTimerBadge(
     durationSec: Long,
+    isPaused: Boolean,
     modifier: Modifier = Modifier
 ) {
     val mins = durationSec / 60
@@ -173,7 +231,10 @@ fun RecordingTimerBadge(
 
     Row(
         modifier = modifier
-            .background(NoirPalette.RecordRed, RoundedCornerShape(999.dp))
+            .background(
+                if (isPaused) NoirPalette.SurfacePill else NoirPalette.RecordRed,
+                RoundedCornerShape(999.dp)
+            )
             .padding(horizontal = 14.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -181,10 +242,10 @@ fun RecordingTimerBadge(
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .background(Color.White, CircleShape)
+                .background(if (isPaused) NoirPalette.CameraAccent else Color.White, CircleShape)
         )
         Text(
-            text = formatted,
+            text = if (isPaused) "JEDA $formatted" else formatted,
             style = MaterialTheme.typography.labelLarge,
             color = Color.White
         )

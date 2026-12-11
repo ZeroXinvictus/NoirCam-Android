@@ -1,23 +1,25 @@
 package com.noircam.app.domain.model
 
 import androidx.camera.video.Quality
+import androidx.compose.ui.graphics.Color
 
 enum class FeatureKey(val title: String, val shortLabel: String) {
-    ULTRAWIDE_0_5X("Ultra-Wide 0.5x Lens", "0.5x"),
+    ULTRAWIDE_0_5X("Ultra-Wide 0.5x", "0.5"),
     HD_720P("HD 720p Video", "720p"),
     FHD_1080P("Full HD 1080p Video", "1080p"),
     UHD_4K("Ultra HD 4K Video", "4K"),
     FPS_60("60 FPS Video", "60 fps"),
-    LIVE_PHOTO("Live Photo (3s Motion)", "Live"),
+    LIVE_PHOTO("Live Photo (3 Detik)", "Live"),
     VIDEO_STABILIZATION("Video Stabilization (EIS)", "EIS"),
     OPTICAL_STABILIZATION("Optical Stabilization (OIS)", "OIS"),
     PREVIEW_STABILIZATION("Preview Stabilization", "Preview"),
-    HDR_PHOTO("Hardware HDR", "HDR"),
-    NIGHT_MODE("Night Mode", "Night"),
-    PRO_MANUAL_CONTROL("Pro Exposure Control", "Pro"),
+    HDR_PHOTO("Mode Siang & HDR", "HDR"),
+    NIGHT_MODE("Mode Malam", "Malam"),
+    MANUAL_FOCUS("Manual Focus Lensa", "Fokus"),
+    PRO_MANUAL_CONTROL("Kontrol Eksposur Pro", "Pro"),
     RAW_CAPTURE("RAW DNG Output", "RAW"),
     FLASH_UNIT("LED Flash", "Flash"),
-    OPTICAL_ZOOM("Extended Zoom", "Zoom"),
+    OPTICAL_ZOOM("Zoom Lensa", "Zoom"),
     GYRO_HORIZON("Horizon Level", "Level")
 }
 
@@ -46,8 +48,10 @@ enum class FrameRateOption(val fps: Int, val label: String) {
 
 enum class CaptureMode(val label: String) {
     NIGHT("Malam"),
-    VIDEO("Video"),
+    DAYLIGHT("Siang"),
     PHOTO("Foto"),
+    VIDEO("Video"),
+    FOCUS("Fokus"),
     PRO("Pro")
 }
 
@@ -60,6 +64,127 @@ enum class FlashOption(val label: String) {
 enum class AspectRatioOption(val label: String) {
     RATIO_4_3("4:3"),
     RATIO_16_9("16:9")
+}
+
+enum class TimerOption(val seconds: Int, val label: String) {
+    OFF(0, "Off"),
+    SEC_3(3, "3d"),
+    SEC_10(10, "10d")
+}
+
+enum class WhiteBalancePreset(val label: String) {
+    AUTO("Auto"),
+    DAYLIGHT("Siang"),
+    CLOUDY("Berawan"),
+    TUNGSTEN("Lampu"),
+    FLUORESCENT("Neon")
+}
+
+enum class CameraFilter(
+    val label: String,
+    val swatchColor: Color,
+    val previewTint: Color,
+    val matrix: FloatArray
+) {
+    ORIGINAL(
+        label = "Asli",
+        swatchColor = Color(0xFF9E9EA8),
+        previewTint = Color.Transparent,
+        matrix = floatArrayOf(
+            1f, 0f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    CINEMATIC(
+        label = "Sinematik",
+        swatchColor = Color(0xFF2B6F7E),
+        previewTint = Color(0x181B4D5C),
+        matrix = floatArrayOf(
+            1.08f, 0.02f, -0.04f, 0f, -6f,
+            0.01f, 1.02f, 0.02f, 0f, -4f,
+            -0.03f, 0.05f, 1.12f, 0f, 4f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    VIVID(
+        label = "Vivid",
+        swatchColor = Color(0xFFE86A33),
+        previewTint = Color(0x14E86A33),
+        matrix = floatArrayOf(
+            1.24f, -0.09f, -0.07f, 0f, -4f,
+            -0.08f, 1.24f, -0.07f, 0f, -4f,
+            -0.08f, -0.09f, 1.26f, 0f, -4f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    DRAMATIC(
+        label = "Dramatis",
+        swatchColor = Color(0xFF4A4E69),
+        previewTint = Color(0x1F1A1D2B),
+        matrix = floatArrayOf(
+            1.16f, 0f, 0f, 0f, -18f,
+            0f, 1.12f, 0f, 0f, -16f,
+            0f, 0f, 1.14f, 0f, -12f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    WARM(
+        label = "Hangat",
+        swatchColor = Color(0xFFD99B52),
+        previewTint = Color(0x1AD99B52),
+        matrix = floatArrayOf(
+            1.12f, 0.04f, 0f, 0f, 6f,
+            0.02f, 1.03f, 0f, 0f, 2f,
+            0f, 0f, 0.88f, 0f, -4f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    COOL(
+        label = "Dingin",
+        swatchColor = Color(0xFF568EA6),
+        previewTint = Color(0x1A568EA6),
+        matrix = floatArrayOf(
+            0.92f, 0f, 0.02f, 0f, -2f,
+            0f, 1.01f, 0.03f, 0f, 0f,
+            0.02f, 0.05f, 1.14f, 0f, 6f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    FILM(
+        label = "Film",
+        swatchColor = Color(0xFF7F9172),
+        previewTint = Color(0x146A7D5E),
+        matrix = floatArrayOf(
+            1.04f, 0.04f, -0.02f, 0f, 8f,
+            0.01f, 1.03f, 0.01f, 0f, 6f,
+            -0.02f, 0.03f, 0.94f, 0f, 10f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    MONO(
+        label = "Monokrom",
+        swatchColor = Color(0xFF7A7A82),
+        previewTint = Color(0x1E000000),
+        matrix = floatArrayOf(
+            0.33f, 0.59f, 0.08f, 0f, 0f,
+            0.33f, 0.59f, 0.08f, 0f, 0f,
+            0.33f, 0.59f, 0.08f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    ),
+    NOIR(
+        label = "Noir",
+        swatchColor = Color(0xFF28282E),
+        previewTint = Color(0x2E000000),
+        matrix = floatArrayOf(
+            0.40f, 0.72f, 0.10f, 0f, -26f,
+            0.40f, 0.72f, 0.10f, 0f, -26f,
+            0.40f, 0.72f, 0.10f, 0f, -26f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
 }
 
 enum class UltraWideSupportType {
@@ -79,6 +204,10 @@ data class SensorHardwareSpec(
     val minZoomRatio: Float = 1.0f,
     val exposureRange: IntRange = 0..0,
     val exposureStep: Float = 0f,
+    val minFocusDistance: Float = 0f,
+    val hasHardwareNightExtension: Boolean = false,
+    val hasHardwareHdrExtension: Boolean = false,
+    val hasHardwareManualFocus: Boolean = false,
     val ultraWideSupportType: UltraWideSupportType = UltraWideSupportType.NONE,
     val ultraWideCameraId: String? = null
 )

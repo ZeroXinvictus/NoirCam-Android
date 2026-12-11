@@ -32,7 +32,6 @@ class HorizonSensorMonitor(
         val ax = event.values[0]
         val ay = event.values[1]
         val rawAngle = Math.toDegrees(atan2(ax.toDouble(), ay.toDouble())).toFloat()
-        // Low-pass filter for smooth minimalist horizon line
         smoothedRoll = smoothedRoll * 0.82f + rawAngle * 0.18f
         val clamped = smoothedRoll.coerceIn(-45f, 45f)
         val aligned = abs(clamped) <= 1.2f

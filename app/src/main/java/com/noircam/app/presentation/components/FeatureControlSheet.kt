@@ -48,6 +48,7 @@ fun FeatureControlSheet(
     onToggleStabilization: () -> Unit,
     onToggleHdr: () -> Unit,
     onToggleHighQualityPhoto: () -> Unit,
+    onToggleMirrorFront: () -> Unit,
     onToggleAspectRatio: () -> Unit,
     onToggleGrid: () -> Unit,
     onToggleHorizonLevel: () -> Unit,
@@ -107,12 +108,12 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Fitur menyesuaikan hardware HP secara otomatis. Ikon gembok menandakan sensor tidak mendukung.",
+                text = "Status fitur menyesuaikan dukungan perangkat secara otomatis.",
                 style = MaterialTheme.typography.bodySmall,
                 color = NoirPalette.TextSecondary
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             SectionHeader("Resolusi Video")
             Spacer(modifier = Modifier.height(10.dp))
@@ -154,7 +155,7 @@ fun FeatureControlSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             SectionHeader("Kualitas Foto & Rasio")
             Spacer(modifier = Modifier.height(10.dp))
@@ -185,11 +186,7 @@ fun FeatureControlSheet(
 
             FeatureSwitchCard(
                 title = "Live Photo (3 Detik)",
-                subtitle = if (report.isUnlocked(FeatureKey.LIVE_PHOTO)) {
-                    "Simpan foto HD dan klip gerak 3 detik ala iPhone"
-                } else {
-                    "Hardware tidak mendukung stream simultan Live Photo"
-                },
+                subtitle = "Foto HD dengan klip gerak 3 detik ala iPhone",
                 isEnabled = state.livePhotoEnabled,
                 isUnlocked = report.isUnlocked(FeatureKey.LIVE_PHOTO),
                 onClick = onToggleLivePhoto
@@ -202,7 +199,7 @@ fun FeatureControlSheet(
                 report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)
 
             FeatureSwitchCard(
-                title = "Stabilisasi Kamera (OIS / EIS)",
+                title = "Stabilisasi Video (OIS / EIS)",
                 subtitle = buildString {
                     val modes = buildList {
                         if (report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)) add("OIS")
@@ -219,14 +216,14 @@ fun FeatureControlSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             FeatureSwitchCard(
-                title = "Hardware HDR",
-                subtitle = if (report.isUnlocked(FeatureKey.HDR_PHOTO)) {
-                    "Rentang dinamis tinggi untuk detail terang dan bayangan"
+                title = "HDR Foto",
+                subtitle = if (report.spec.hasHardwareHdrExtension) {
+                    "Rentang dinamis tinggi via Hardware HDR"
                 } else {
-                    "Ekstensi HDR tidak tersedia di lensa ini"
+                    "Rentang dinamis adaptif untuk detail lebih tajam"
                 },
                 isEnabled = state.hdrEnabled,
-                isUnlocked = report.isUnlocked(FeatureKey.HDR_PHOTO),
+                isUnlocked = true,
                 onClick = onToggleHdr
             )
 
@@ -234,7 +231,7 @@ fun FeatureControlSheet(
 
             FeatureSwitchCard(
                 title = "Grid Komposisi (3x3)",
-                subtitle = "Garis bantu framing untuk foto lebih rapi",
+                subtitle = "Garis bantu framing untuk komposisi rapi",
                 isEnabled = state.gridEnabled,
                 isUnlocked = true,
                 onClick = onToggleGrid
@@ -243,15 +240,21 @@ fun FeatureControlSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             FeatureSwitchCard(
-                title = "Garis Horizon Stabilizer",
-                subtitle = if (report.isUnlocked(FeatureKey.GYRO_HORIZON)) {
-                    "Penunjuk kemiringan presisi di tengah layar"
-                } else {
-                    "Sensor orientasi tidak tersedia"
-                },
+                title = "Garis Horizon",
+                subtitle = "Penunjuk kemiringan presisi di tengah layar",
                 isEnabled = state.horizonLevelEnabled,
                 isUnlocked = report.isUnlocked(FeatureKey.GYRO_HORIZON),
                 onClick = onToggleHorizonLevel
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            FeatureSwitchCard(
+                title = "Mirror Kamera Depan",
+                subtitle = "Simpan foto selfie sesuai tampilan preview",
+                isEnabled = state.mirrorFrontPhoto,
+                isUnlocked = true,
+                onClick = onToggleMirrorFront
             )
 
             Spacer(modifier = Modifier.height(24.dp))

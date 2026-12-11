@@ -12,14 +12,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FlashAuto
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MotionPhotosOff
 import androidx.compose.material.icons.outlined.MotionPhotosOn
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VideoStable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
+import com.noircam.app.domain.model.TimerOption
 import com.noircam.app.presentation.theme.NoirPalette
 
 @Composable
@@ -43,8 +46,9 @@ fun TopControlBar(
     onCycleFlash: () -> Unit,
     onToggleLivePhoto: () -> Unit,
     onToggleStabilization: () -> Unit,
+    onCycleTimer: () -> Unit,
+    onToggleFilterStrip: () -> Unit,
     onOpenFeatureSheet: () -> Unit,
-    onOpenInspectorSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val report = state.capabilityReport
@@ -60,23 +64,16 @@ fun TopControlBar(
         FlashOption.ON -> Icons.Outlined.FlashOn
     }
 
-    val qualityText = if (state.captureMode == CaptureMode.VIDEO) {
-        "${state.selectedResolution.label} · ${state.selectedFrameRate.fps}"
-    } else {
-        if (state.highQualityPhoto) "HD · ${state.aspectRatio.label}" else state.aspectRatio.label
-    }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.42f))
+            .background(NoirPalette.TopBarBackground)
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // 1. Flash
-        CameraTopCircleButton(
+        TopIconButton(
             icon = if (flashUnlocked) flashIcon else Icons.Outlined.Lock,
             contentDescription = "Flash",
             isHighlighted = state.flashOption != FlashOption.OFF && flashUnlocked,
@@ -84,9 +81,16 @@ fun TopControlBar(
             onClick = onCycleFlash
         )
 
-        // 2. Live Photo (iPhone-style concentric circle icon in Photo mode) or Stabilization
-        if (state.captureMode == CaptureMode.PHOTO) {
-            CameraTopCircleButton(
+        if (state.captureMode == CaptureMode.VIDEO) {
+            TopIconButton(
+                icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
+                contentDescription = "Stabilisasi Video",
+                isHighlighted = state.stabilizationEnabled && stabUnlocked,
+                isLocked = !stabUnlocked,
+                onClick = onToggleStabilization
+            )
+        } else {
+            TopIconButton(
                 icon = when {
                     !liveUnlocked -> Icons.Outlined.Lock
                     state.livePhotoEnabled -> Icons.Outlined.MotionPhotosOn
@@ -97,55 +101,62 @@ fun TopControlBar(
                 isLocked = !liveUnlocked,
                 onClick = onToggleLivePhoto
             )
+        }
+
+        if (state.captureMode == CaptureMode.VIDEO) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(NoirPalette.SurfacePill)
+                    .clickable(onClick = onOpenFeatureSheet)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${state.selectedResolution.label} · ${state.selectedFrameRate.fps}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NoirPalette.TextPrimary
+                )
+            }
         } else {
-            CameraTopCircleButton(
-                icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
-                contentDescription = "Stabilisasi",
-                isHighlighted = state.stabilizationEnabled && stabUnlocked,
-                isLocked = !stabUnlocked,
-                onClick = onToggleStabilization
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (state.timerOption != TimerOption.OFF) NoirPalette.CameraAccentSoft else Color.Transparent
+                    )
+                    .clickable(onClick = onCycleTimer)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (state.timerOption == TimerOption.OFF) {
+                    Icon(
+                        imageVector = Icons.Outlined.Timer,
+                        contentDescription = "Timer",
+                        tint = NoirPalette.TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Text(
+                        text = state.timerOption.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NoirPalette.CameraAccent
+                    )
+                }
+            }
         }
 
-        // 3. Center Quality / Aspect Ratio Pill (Opens Settings Sheet)
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(NoirPalette.SurfacePill)
-                .clickable(onClick = onOpenFeatureSheet)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = qualityText,
-                style = MaterialTheme.typography.labelMedium,
-                color = NoirPalette.TextPrimary
-            )
-        }
+        TopIconButton(
+            icon = Icons.Outlined.AutoAwesome,
+            contentDescription = "Filter Warna",
+            isHighlighted = state.showFilterStrip || state.selectedFilter != CameraFilter.ORIGINAL,
+            isLocked = state.captureMode == CaptureMode.VIDEO,
+            onClick = onToggleFilterStrip
+        )
 
-        // 4. Stabilization (in Photo mode) or Hardware Inspector
-        if (state.captureMode == CaptureMode.PHOTO) {
-            CameraTopCircleButton(
-                icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
-                contentDescription = "Stabilisasi",
-                isHighlighted = state.stabilizationEnabled && stabUnlocked,
-                isLocked = !stabUnlocked,
-                onClick = onToggleStabilization
-            )
-        } else {
-            CameraTopCircleButton(
-                icon = Icons.Outlined.Info,
-                contentDescription = "Status Hardware",
-                isHighlighted = false,
-                isLocked = false,
-                onClick = onOpenInspectorSheet
-            )
-        }
-
-        // 5. Settings Gear / Hardware Audit
-        CameraTopCircleButton(
+        TopIconButton(
             icon = Icons.Outlined.Settings,
-            contentDescription = "Pengaturan Kamera",
+            contentDescription = "Pengaturan",
             isHighlighted = false,
             isLocked = false,
             onClick = onOpenFeatureSheet
@@ -154,7 +165,7 @@ fun TopControlBar(
 }
 
 @Composable
-private fun CameraTopCircleButton(
+private fun TopIconButton(
     icon: ImageVector,
     contentDescription: String,
     isHighlighted: Boolean,
@@ -166,7 +177,7 @@ private fun CameraTopCircleButton(
         isHighlighted -> NoirPalette.CameraAccent
         else -> NoirPalette.TextPrimary
     }
-    val bg = if (isHighlighted) NoirPalette.CameraAccentSoft else Color.Transparent
+    val bg = if (isHighlighted && !isLocked) NoirPalette.CameraAccentSoft else Color.Transparent
 
     Box(
         modifier = Modifier
