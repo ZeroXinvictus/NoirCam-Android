@@ -64,9 +64,9 @@ fun TopControlBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(NoirPalette.ScrimTop)
+            .background(NoirPalette.Background)
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 22.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

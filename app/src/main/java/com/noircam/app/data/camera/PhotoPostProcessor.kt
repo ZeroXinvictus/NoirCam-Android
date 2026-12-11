@@ -24,6 +24,36 @@ import java.util.Locale
 
 object PhotoPostProcessor {
 
+    private const val JPEG_QUALITY = 96
+
+    private val preservedExifTags = listOf(
+        ExifInterface.TAG_DATETIME,
+        ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED,
+        ExifInterface.TAG_MAKE,
+        ExifInterface.TAG_MODEL,
+        ExifInterface.TAG_LENS_MODEL,
+        ExifInterface.TAG_F_NUMBER,
+        ExifInterface.TAG_EXPOSURE_TIME,
+        ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+        ExifInterface.TAG_FOCAL_LENGTH,
+        ExifInterface.TAG_FLASH,
+        ExifInterface.TAG_WHITE_BALANCE,
+        ExifInterface.TAG_EXPOSURE_BIAS_VALUE
+    )
+
+    private fun readExif(file: File): Map<String, String> {
+        val exif = runCatching { ExifInterface(file.absolutePath) }.getOrNull() ?: return emptyMap()
+        return preservedExifTags.mapNotNull { tag -> exif.getAttribute(tag)?.let { tag to it } }.toMap()
+    }
+
+    private fun writeExif(exif: ExifInterface, attrs: Map<String, String>) {
+        attrs.forEach { (tag, value) -> exif.setAttribute(tag, value) }
+        exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        exif.setAttribute(ExifInterface.TAG_SOFTWARE, "NoirCam")
+        exif.saveAttributes()
+    }
+
     fun processAndSaveToGallery(
         context: Context,
         sourceFile: File,
@@ -36,6 +66,7 @@ object PhotoPostProcessor {
         focusDepthStrength: Float,
         mirrorHorizontal: Boolean
     ): Uri? {
+        val exifAttrs = readExif(sourceFile)
         val processed = decodeAndTransform(
             sourceFile = sourceFile,
             filter = filter,
@@ -65,10 +96,15 @@ object PhotoPostProcessor {
             }
 
         resolver.openOutputStream(uri)?.use { out ->
-            processed.compress(Bitmap.CompressFormat.JPEG, 100, out)
+            processed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             out.flush()
         }
         processed.recycle()
+        runCatching {
+            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                writeExif(ExifInterface(pfd.fileDescriptor), exifAttrs)
+            }
+        }
         return uri
     }
 
@@ -83,6 +119,7 @@ object PhotoPostProcessor {
         focusDepthStrength: Float,
         mirrorHorizontal: Boolean
     ): Boolean {
+        val exifAttrs = readExif(sourceFile)
         val processed = decodeAndTransform(
             sourceFile = sourceFile,
             filter = filter,
@@ -96,10 +133,11 @@ object PhotoPostProcessor {
         ) ?: return false
 
         FileOutputStream(sourceFile).use { out ->
-            processed.compress(Bitmap.CompressFormat.JPEG, 100, out)
+            processed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             out.flush()
         }
         processed.recycle()
+        runCatching { writeExif(ExifInterface(sourceFile.absolutePath), exifAttrs) }
         return true
     }
 

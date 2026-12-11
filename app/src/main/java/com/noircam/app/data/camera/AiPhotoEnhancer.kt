@@ -136,51 +136,51 @@ object AiPhotoEnhancer {
         }
 
         val sharpenAmount = when {
-            nightLift -> 0.32f
-            daylightClarity -> 0.62f
-            else -> 0.54f * strength
+            nightLift -> 0.45f
+            daylightClarity -> 0.85f
+            else -> 0.75f * strength
         }
-        val noiseThreshold = if (nightLift) 10 else 5
+        val noiseFloor = if (nightLift) 6 else 3
+        val haloLimit = if (nightLift) 18 else 30
 
-        val sharpened = IntArray(total)
-        System.arraycopy(pixels, 0, sharpened, 0, total)
+        val luma = ShortArray(total)
+        for (i in 0 until total) {
+            val c = pixels[i]
+            luma[i] = ((77 * ((c shr 16) and 0xFF) + 150 * ((c shr 8) and 0xFF) + 29 * (c and 0xFF)) shr 8).toShort()
+        }
 
-        for (y in 1 until height - 1) {
-            val rowOffset = y * width
-            val prevRow = rowOffset - width
-            val nextRow = rowOffset + width
-            for (x in 1 until width - 1) {
-                val i = rowOffset + x
-                val center = pixels[i]
-                val cr = (center shr 16) and 0xFF
-                val cg = (center shr 8) and 0xFF
-                val cb = center and 0xFF
+        val horizontal = ShortArray(total)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val l = luma[row + if (x > 0) x - 1 else x].toInt()
+                val m = luma[row + x].toInt()
+                val r = luma[row + if (x < width - 1) x + 1 else x].toInt()
+                horizontal[row + x] = ((l + 2 * m + r + 2) shr 2).toShort()
+            }
+        }
 
-                val up = pixels[prevRow + x]
-                val down = pixels[nextRow + x]
-                val left = pixels[i - 1]
-                val right = pixels[i + 1]
-
-                val blurR = (((up shr 16) and 0xFF) + ((down shr 16) and 0xFF) + ((left shr 16) and 0xFF) + ((right shr 16) and 0xFF)) shr 2
-                val blurG = (((up shr 8) and 0xFF) + ((down shr 8) and 0xFF) + ((left shr 8) and 0xFF) + ((right shr 8) and 0xFF)) shr 2
-                val blurB = ((up and 0xFF) + (down and 0xFF) + (left and 0xFF) + (right and 0xFF)) shr 2
-
-                val diffR = cr - blurR
-                val diffG = cg - blurG
-                val diffB = cb - blurB
-                val edgeMag = abs(diffR) + abs(diffG) + abs(diffB)
-
-                if (edgeMag > noiseThreshold * 3) {
-                    val nr = (cr + diffR * sharpenAmount).toInt().coerceIn(0, 255)
-                    val ng = (cg + diffG * sharpenAmount).toInt().coerceIn(0, 255)
-                    val nb = (cb + diffB * sharpenAmount).toInt().coerceIn(0, 255)
-                    sharpened[i] = (center and -0x1000000) or (nr shl 16) or (ng shl 8) or nb
-                }
+        for (y in 0 until height) {
+            val row = y * width
+            val upRow = (if (y > 0) y - 1 else y) * width
+            val downRow = (if (y < height - 1) y + 1 else y) * width
+            for (x in 0 until width) {
+                val i = row + x
+                val blurY = (horizontal[upRow + x] + 2 * horizontal[i] + horizontal[downRow + x] + 2) shr 2
+                val d = luma[i] - blurY
+                if (abs(d) <= noiseFloor) continue
+                val soft = if (d > 0) d - noiseFloor else d + noiseFloor
+                val delta = (soft * sharpenAmount).toInt().coerceIn(-haloLimit, haloLimit)
+                val c = pixels[i]
+                val nr = (((c shr 16) and 0xFF) + delta).coerceIn(0, 255)
+                val ng = (((c shr 8) and 0xFF) + delta).coerceIn(0, 255)
+                val nb = ((c and 0xFF) + delta).coerceIn(0, 255)
+                pixels[i] = (c and -0x1000000) or (nr shl 16) or (ng shl 8) or nb
             }
         }
 
         val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        out.setPixels(sharpened, 0, width, 0, 0, width, height)
+        out.setPixels(pixels, 0, width, 0, 0, width, height)
         return out
     }
 }

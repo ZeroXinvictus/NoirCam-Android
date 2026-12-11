@@ -296,7 +296,7 @@ fun CameraScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 52.dp)
+                .padding(top = 60.dp)
                 .fillMaxWidth()
                 .aspectRatio(previewAspect)
         ) {
