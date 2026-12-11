@@ -12,11 +12,29 @@ android {
         applicationId = "com.noircam.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "5.0.0"
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = 100 + runNumber
+        versionName = "5.0.$runNumber"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    val releaseStore = System.getenv("NOIRCAM_KEYSTORE_PATH")
+    val hasReleaseKey = !releaseStore.isNullOrBlank() && file(releaseStore).exists()
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("noircam") {
+                storeFile = file(releaseStore!!)
+                storePassword = System.getenv("NOIRCAM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NOIRCAM_KEY_ALIAS")
+                keyPassword = System.getenv("NOIRCAM_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
@@ -24,13 +42,14 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("noircam") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
         debug {
+            signingConfig = signingConfigs.findByName("noircam") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }
