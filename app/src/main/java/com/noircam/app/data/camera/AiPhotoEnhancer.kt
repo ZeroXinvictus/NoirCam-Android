@@ -158,9 +158,9 @@ object AiPhotoEnhancer {
         val invRange = 255f / (whitePoint - blackPoint).coerceAtLeast(64f)
 
         val adaptiveGamma = when {
-            nightLift -> 0.78f
-            p.meanLum < 75f -> 0.82f
-            p.meanLum < 105f -> 0.90f
+            nightLift -> 0.86f
+            p.meanLum < 75f -> 0.88f
+            p.meanLum < 105f -> 0.93f
             daylightClarity && p.meanLum > 160f -> 1.06f
             else -> 0.96f
         }
@@ -219,6 +219,16 @@ object AiPhotoEnhancer {
         }
 
         if (noisy) {
+            val lumaThreshold = when {
+                dark || nightLift -> 34
+                p.flatNoise > 4f -> 30
+                else -> 22
+            }
+            denoiseLuma(pixels, width, height, lumaThreshold)
+            if (dark || nightLift) denoiseLuma(pixels, width, height, lumaThreshold)
+        }
+
+        if (noisy) {
             val chromaStrength = (0.55f + (p.flatNoise - 2.6f) * 0.15f).coerceIn(0.5f, 0.85f)
             smoothChroma(pixels, width, height, chromaStrength)
         }
@@ -230,13 +240,13 @@ object AiPhotoEnhancer {
         }
         if (soft) sharpenAmount *= 1.3f
         if (crisp) sharpenAmount *= 0.8f
-        if (noisy && !nightLift) sharpenAmount *= 0.7f
+        if (noisy) sharpenAmount *= if (dark || nightLift) 0.35f else 0.55f
         if (p.skinFrac > 0.12f) sharpenAmount *= 0.75f
         sharpenAmount = sharpenAmount.coerceAtMost(1.1f)
 
         val noiseFloor = when {
-            dark -> 8
-            noisy -> 6
+            dark -> 16
+            noisy -> 11
             else -> 3
         }
         val haloLimit = if (noisy) 18 else 30
@@ -320,6 +330,48 @@ object AiPhotoEnhancer {
             out[x * 3] = sr
             out[x * 3 + 1] = sg
             out[x * 3 + 2] = sb
+        }
+    }
+
+    private fun denoiseLuma(pixels: IntArray, width: Int, height: Int, threshold: Int) {
+        val src = pixels.copyOf()
+        val thr = threshold.toFloat()
+        for (y in 1 until height - 1) {
+            val row = y * width
+            for (x in 1 until width - 1) {
+                val ci = row + x
+                val c = src[ci]
+                val cr = (c shr 16) and 0xFF
+                val cg = (c shr 8) and 0xFF
+                val cb = c and 0xFF
+                val cl = (77 * cr + 150 * cg + 29 * cb) shr 8
+                var sumR = cr * 4f
+                var sumG = cg * 4f
+                var sumB = cb * 4f
+                var wSum = 4f
+                for (dy in -1..1) {
+                    val nRow = ci + dy * width
+                    for (dx in -1..1) {
+                        if (dx == 0 && dy == 0) continue
+                        val n = src[nRow + dx]
+                        val nr = (n shr 16) and 0xFF
+                        val ng = (n shr 8) and 0xFF
+                        val nb = n and 0xFF
+                        val nl = (77 * nr + 150 * ng + 29 * nb) shr 8
+                        val d = abs(nl - cl)
+                        if (d >= thr) continue
+                        val w = 1f - d / thr
+                        sumR += nr * w
+                        sumG += ng * w
+                        sumB += nb * w
+                        wSum += w
+                    }
+                }
+                val r = (sumR / wSum).toInt().coerceIn(0, 255)
+                val g = (sumG / wSum).toInt().coerceIn(0, 255)
+                val b = (sumB / wSum).toInt().coerceIn(0, 255)
+                pixels[ci] = (c and -0x1000000) or (r shl 16) or (g shl 8) or b
+            }
         }
     }
 
