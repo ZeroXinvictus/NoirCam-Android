@@ -73,8 +73,10 @@ import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.CaptureMode
+import com.noircam.app.domain.model.DeviceCapabilityReport
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.WhiteBalancePreset
+import com.noircam.app.domain.model.supportsMode
 import com.noircam.app.presentation.theme.NoirPalette
 import com.noircam.app.presentation.theme.NoirType
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +104,6 @@ fun BottomControlDeck(
 ) {
     val report = state.capabilityReport
     val spec = report.spec
-    val proUnlocked = report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL)
     val ultraWideUnlocked = report.isUnlocked(FeatureKey.ULTRAWIDE_0_5X)
     val controlsLocked = state.isRecording || state.isCapturingLivePhoto
 
@@ -164,7 +165,7 @@ fun BottomControlDeck(
 
         ModeCarousel(
             selected = state.captureMode,
-            proUnlocked = proUnlocked,
+            report = report,
             enabled = !controlsLocked,
             onSelectMode = onSelectMode
         )
@@ -219,15 +220,15 @@ fun BottomControlDeck(
 @Composable
 private fun ModeCarousel(
     selected: CaptureMode,
-    proUnlocked: Boolean,
+    report: DeviceCapabilityReport,
     enabled: Boolean,
     onSelectMode: (CaptureMode) -> Unit
 ) {
-    val modes = CaptureMode.entries
+    val modes = CaptureMode.entries.filter { report.supportsMode(it) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(selected) {
-        val index = modes.indexOf(selected)
+    LaunchedEffect(selected, modes.size) {
+        val index = modes.indexOf(selected).coerceAtLeast(0)
         val info = listState.layoutInfo
         val viewport = info.viewportEndOffset - info.viewportStartOffset
         val item = info.visibleItemsInfo.firstOrNull { it.index == index }
@@ -244,7 +245,7 @@ private fun ModeCarousel(
     ) {
         items(modes) { mode ->
             val isSelected = selected == mode
-            val isLocked = mode == CaptureMode.PRO && !proUnlocked
+            val isLocked = false
             val bg by animateColorAsState(
                 targetValue = if (isSelected) NoirPalette.CameraAccentSoft else Color.Transparent,
                 animationSpec = tween(200),
@@ -532,12 +533,14 @@ private fun FlagshipZoomBar(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ZoomCircleChip(
-            label = "0.5",
-            isSelected = ultraSelected,
-            isLocked = !ultraWideUnlocked,
-            onClick = onSelectUltraWide
-        )
+        if (ultraWideUnlocked) {
+            ZoomCircleChip(
+                label = "0.5",
+                isSelected = ultraSelected,
+                isLocked = false,
+                onClick = onSelectUltraWide
+            )
+        }
 
         ZoomCircleChip(
             label = "1",
@@ -546,12 +549,14 @@ private fun FlagshipZoomBar(
             onClick = { onSelectZoom(1.0f) }
         )
 
-        ZoomCircleChip(
-            label = "2",
-            isSelected = twoSelected,
-            isLocked = !supports2x,
-            onClick = { onSelectZoom(2.0f) }
-        )
+        if (supports2x) {
+            ZoomCircleChip(
+                label = "2",
+                isSelected = twoSelected,
+                isLocked = false,
+                onClick = { onSelectZoom(2.0f) }
+            )
+        }
 
         if (maxZoom >= 5.0f) {
             ZoomCircleChip(

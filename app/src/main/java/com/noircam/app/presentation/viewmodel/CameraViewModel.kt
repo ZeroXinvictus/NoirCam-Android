@@ -19,6 +19,7 @@ import com.noircam.app.domain.model.TimerOption
 import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.domain.model.VideoResolution
 import com.noircam.app.domain.model.WhiteBalancePreset
+import com.noircam.app.domain.model.supportsMode
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -107,13 +108,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             val validFlash = if (report.isUnlocked(FeatureKey.FLASH_UNIT)) current.flashOption else FlashOption.OFF
             val validHorizon = current.horizonLevelEnabled && report.isUnlocked(FeatureKey.GYRO_HORIZON)
             val validUltraWide = current.isUltraWideActive && report.isUnlocked(FeatureKey.ULTRAWIDE_0_5X)
-            val validMode = if (current.captureMode == CaptureMode.PRO &&
-                !report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL)
-            ) {
-                CaptureMode.PHOTO
-            } else {
+            val validMode = if (report.supportsMode(current.captureMode)) {
                 current.captureMode
+            } else {
+                CaptureMode.PHOTO
             }
+            val validHdr = current.hdrEnabled && report.isUnlocked(FeatureKey.HDR_PHOTO)
 
             val clampedZoom = current.zoomRatio.coerceIn(
                 report.spec.minZoomRatio,
@@ -123,6 +123,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             current.copy(
                 capabilityReport = report,
                 captureMode = validMode,
+                hdrEnabled = validHdr,
                 isUltraWideActive = validUltraWide,
                 selectedResolution = validResolution,
                 selectedFrameRate = validFps,

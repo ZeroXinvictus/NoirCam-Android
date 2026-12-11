@@ -336,3 +336,30 @@ fun StatusBannerOverlay(
         }
     }
 }
+
+@Composable
+fun ProHudStrip(
+    items: List<String>,
+    modifier: Modifier = Modifier
+) {
+    if (items.isEmpty()) return
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { label ->
+            Box(
+                modifier = Modifier
+                    .background(Color(0x66000000), PillShape)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = NoirType.MonoSmall,
+                    color = Color.White.copy(alpha = 0.82f)
+                )
+            }
+        }
+    }
+}

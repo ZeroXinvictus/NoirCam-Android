@@ -232,3 +232,14 @@ data class DeviceCapabilityReport(
     val totalCount: Int
         get() = capabilities.size
 }
+
+fun CaptureMode.requiredFeature(): FeatureKey? = when (this) {
+    CaptureMode.NIGHT -> FeatureKey.NIGHT_MODE
+    CaptureMode.DAYLIGHT -> FeatureKey.HDR_PHOTO
+    CaptureMode.FOCUS -> FeatureKey.MANUAL_FOCUS
+    CaptureMode.PRO -> FeatureKey.PRO_MANUAL_CONTROL
+    else -> null
+}
+
+fun DeviceCapabilityReport.supportsMode(mode: CaptureMode): Boolean =
+    mode.requiredFeature()?.let { isUnlocked(it) } ?: true

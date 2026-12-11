@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FlashAuto
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MotionPhotosOff
 import androidx.compose.material.icons.outlined.MotionPhotosOn
 import androidx.compose.material.icons.outlined.Settings
@@ -71,32 +70,27 @@ fun TopControlBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        GlassIconButton(
-            icon = if (flashUnlocked) flashIcon else Icons.Outlined.Lock,
-            contentDescription = "Flash",
-            isHighlighted = state.flashOption != FlashOption.OFF && flashUnlocked,
-            isLocked = !flashUnlocked,
-            onClick = onCycleFlash
-        )
-
-        if (isVideo) {
+        if (flashUnlocked) {
             GlassIconButton(
-                icon = if (stabUnlocked) Icons.Outlined.VideoStable else Icons.Outlined.Lock,
+                icon = flashIcon,
+                contentDescription = "Flash",
+                isHighlighted = state.flashOption != FlashOption.OFF,
+                onClick = onCycleFlash
+            )
+        }
+
+        if (isVideo && stabUnlocked) {
+            GlassIconButton(
+                icon = Icons.Outlined.VideoStable,
                 contentDescription = "Stabilisasi Video",
-                isHighlighted = state.stabilizationEnabled && stabUnlocked,
-                isLocked = !stabUnlocked,
+                isHighlighted = state.stabilizationEnabled,
                 onClick = onToggleStabilization
             )
-        } else {
+        } else if (!isVideo && liveUnlocked) {
             GlassIconButton(
-                icon = when {
-                    !liveUnlocked -> Icons.Outlined.Lock
-                    state.livePhotoEnabled -> Icons.Outlined.MotionPhotosOn
-                    else -> Icons.Outlined.MotionPhotosOff
-                },
+                icon = if (state.livePhotoEnabled) Icons.Outlined.MotionPhotosOn else Icons.Outlined.MotionPhotosOff,
                 contentDescription = "Live Photo",
-                isHighlighted = state.livePhotoEnabled && liveUnlocked,
-                isLocked = !liveUnlocked,
+                isHighlighted = state.livePhotoEnabled,
                 onClick = onToggleLivePhoto
             )
         }

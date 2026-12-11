@@ -130,7 +130,7 @@ fun FeatureControlSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                VideoResolution.entries.forEach { res ->
+                VideoResolution.entries.filter { report.isUnlocked(it.featureKey) }.forEach { res ->
                     val unlocked = report.isUnlocked(res.featureKey)
                     val selected = state.selectedResolution == res && unlocked
                     OptionCard(
@@ -151,7 +151,7 @@ fun FeatureControlSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FrameRateOption.entries.forEach { fps ->
+                FrameRateOption.entries.filter { it == FrameRateOption.FPS_30 || report.isUnlocked(FeatureKey.FPS_60) }.forEach { fps ->
                     val unlocked = fps == FrameRateOption.FPS_30 || report.isUnlocked(FeatureKey.FPS_60)
                     val selected = state.selectedFrameRate == fps && unlocked
                     OptionCard(
@@ -193,50 +193,56 @@ fun FeatureControlSheet(
             SectionHeader("Fitur Kamera")
             Spacer(modifier = Modifier.height(10.dp))
 
-            FeatureSwitchCard(
-                title = "Live Photo (3 Detik)",
-                subtitle = "Foto HD dengan klip gerak 3 detik ala iPhone",
-                isEnabled = state.livePhotoEnabled,
-                isUnlocked = report.isUnlocked(FeatureKey.LIVE_PHOTO),
-                onClick = onToggleLivePhoto
-            )
+            if (report.isUnlocked(FeatureKey.LIVE_PHOTO)) {
+                FeatureSwitchCard(
+                    title = "Live Photo (3 Detik)",
+                    subtitle = "Foto HD dengan klip gerak 3 detik ala iPhone",
+                    isEnabled = state.livePhotoEnabled,
+                    isUnlocked = report.isUnlocked(FeatureKey.LIVE_PHOTO),
+                    onClick = onToggleLivePhoto
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             val anyStabUnlocked = report.isUnlocked(FeatureKey.VIDEO_STABILIZATION) ||
                 report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION) ||
                 report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)
 
-            FeatureSwitchCard(
-                title = "Stabilisasi Video (OIS / EIS)",
-                subtitle = buildString {
-                    val modes = buildList {
-                        if (report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)) add("OIS")
-                        if (report.isUnlocked(FeatureKey.VIDEO_STABILIZATION)) add("EIS")
-                        if (report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)) add("Preview")
-                    }
-                    append(if (modes.isEmpty()) "Tidak didukung sensor aktif" else "Aktif: ${modes.joinToString(", ")}")
-                },
-                isEnabled = state.stabilizationEnabled && anyStabUnlocked,
-                isUnlocked = anyStabUnlocked,
-                onClick = onToggleStabilization
-            )
+            if (anyStabUnlocked) {
+                FeatureSwitchCard(
+                    title = "Stabilisasi Video (OIS / EIS)",
+                    subtitle = buildString {
+                        val modes = buildList {
+                            if (report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)) add("OIS")
+                            if (report.isUnlocked(FeatureKey.VIDEO_STABILIZATION)) add("EIS")
+                            if (report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)) add("Preview")
+                        }
+                        append(if (modes.isEmpty()) "Tidak didukung sensor aktif" else "Aktif: ${modes.joinToString(", ")}")
+                    },
+                    isEnabled = state.stabilizationEnabled && anyStabUnlocked,
+                    isUnlocked = anyStabUnlocked,
+                    onClick = onToggleStabilization
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
-            FeatureSwitchCard(
-                title = "HDR Foto",
-                subtitle = if (report.spec.hasHardwareHdrExtension) {
-                    "Rentang dinamis tinggi via Hardware HDR"
-                } else {
-                    "Rentang dinamis adaptif untuk detail lebih tajam"
-                },
-                isEnabled = state.hdrEnabled,
-                isUnlocked = true,
-                onClick = onToggleHdr
-            )
+            if (report.isUnlocked(FeatureKey.HDR_PHOTO)) {
+                FeatureSwitchCard(
+                    title = "HDR Foto",
+                    subtitle = if (report.spec.hasHardwareHdrExtension) {
+                        "Rentang dinamis tinggi via Hardware HDR"
+                    } else {
+                        "Rentang dinamis adaptif untuk detail lebih tajam"
+                    },
+                    isEnabled = state.hdrEnabled,
+                    isUnlocked = true,
+                    onClick = onToggleHdr
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             FeatureSwitchCard(
                 title = "Grid Komposisi (3x3)",
@@ -248,15 +254,17 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            FeatureSwitchCard(
-                title = "Garis Horizon",
-                subtitle = "Penunjuk kemiringan presisi di tengah layar",
-                isEnabled = state.horizonLevelEnabled,
-                isUnlocked = report.isUnlocked(FeatureKey.GYRO_HORIZON),
-                onClick = onToggleHorizonLevel
-            )
+            if (report.isUnlocked(FeatureKey.GYRO_HORIZON)) {
+                FeatureSwitchCard(
+                    title = "Garis Horizon",
+                    subtitle = "Penunjuk kemiringan presisi di tengah layar",
+                    isEnabled = state.horizonLevelEnabled,
+                    isUnlocked = report.isUnlocked(FeatureKey.GYRO_HORIZON),
+                    onClick = onToggleHorizonLevel
+                )
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             FeatureSwitchCard(
                 title = "Mirror Kamera Depan",

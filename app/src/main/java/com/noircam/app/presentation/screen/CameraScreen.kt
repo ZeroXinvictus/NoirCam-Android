@@ -46,6 +46,7 @@ import com.noircam.app.presentation.components.HardwareInspectorSheet
 import com.noircam.app.presentation.components.HorizonStabilizerOverlay
 import com.noircam.app.presentation.components.LiveCaptureIndicatorBadge
 import com.noircam.app.presentation.components.LiveFilterPreviewWash
+import com.noircam.app.presentation.components.ProHudStrip
 import com.noircam.app.presentation.components.RecordingTimerBadge
 import com.noircam.app.presentation.components.RuleOfThirdsGridOverlay
 import com.noircam.app.presentation.components.ShutterFlashOverlay
@@ -82,6 +83,32 @@ fun CameraScreen(
     }
 
     var cameraReady by remember { mutableStateOf(false) }
+
+    var freeStorageText by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            freeStorageText = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stat = android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path)
+                    String.format(java.util.Locale.US, "%.1f GB", stat.availableBytes / 1_073_741_824.0)
+                }.getOrDefault("")
+            }
+            kotlinx.coroutines.delay(10_000)
+        }
+    }
+
+    val hudSpec = uiState.capabilityReport.spec
+    val hudItems = buildList {
+        if (uiState.captureMode == CaptureMode.VIDEO) {
+            add("${uiState.selectedResolution.label} ${uiState.selectedFrameRate.fps}")
+        } else {
+            hudSpec.megapixels.substringBefore(" (").takeIf { it != "N/A" }?.let { add(it) }
+            add(uiState.aspectRatio.label)
+        }
+        hudSpec.aperture.takeIf { it != "N/A" }?.let { add(it) }
+        hudSpec.focalLength.takeIf { it != "N/A" }?.let { add(it) }
+        if (freeStorageText.isNotEmpty()) add(freeStorageText)
+    }
 
     BackHandler(enabled = uiState.showFilterStrip && !uiState.showFeatureSheet && !uiState.showInspectorSheet) {
         viewModel.toggleFilterStrip()
@@ -323,6 +350,8 @@ fun CameraScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            ProHudStrip(items = hudItems)
+
             AeAfLockBadge(
                 visible = uiState.isAeAfLocked && !uiState.isRecording && !uiState.isCapturingLivePhoto
             )

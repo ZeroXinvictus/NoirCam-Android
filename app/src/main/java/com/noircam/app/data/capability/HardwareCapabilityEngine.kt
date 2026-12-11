@@ -205,22 +205,18 @@ class HardwareCapabilityEngine(private val context: Context) {
         }
 
         val hdrAvailable = extensionsManager?.isExtensionAvailable(cameraSelector, ExtensionMode.HDR) == true
-        capabilities[FeatureKey.HDR_PHOTO] = CapabilityState.Unlocked(
-            if (hdrAvailable) {
-                "Mode Siang aktif dengan Hardware HDR Extension."
-            } else {
-                "Mode Siang aktif dengan mesin adaptif Daylight Clarity."
-            }
-        )
+        capabilities[FeatureKey.HDR_PHOTO] = if (hdrAvailable) {
+            CapabilityState.Unlocked("Mode Siang aktif dengan Hardware HDR Extension.")
+        } else {
+            CapabilityState.Locked("Perangkat tidak menyediakan Hardware HDR Extension.")
+        }
 
         val nightAvailable = extensionsManager?.isExtensionAvailable(cameraSelector, ExtensionMode.NIGHT) == true
-        capabilities[FeatureKey.NIGHT_MODE] = CapabilityState.Unlocked(
-            if (nightAvailable) {
-                "Mode Malam aktif dengan Hardware Night Extension."
-            } else {
-                "Mode Malam aktif dengan mesin adaptif Low-Light Boost."
-            }
-        )
+        capabilities[FeatureKey.NIGHT_MODE] = if (nightAvailable) {
+            CapabilityState.Unlocked("Mode Malam aktif dengan Hardware Night Extension.")
+        } else {
+            CapabilityState.Locked("Perangkat tidak menyediakan Hardware Night Extension.")
+        }
 
         val minFocusDist = c2Info.getCameraCharacteristic(
             CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE
@@ -235,13 +231,11 @@ class HardwareCapabilityEngine(private val context: Context) {
                 hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_3 ||
                 hasManualSensor)
 
-        capabilities[FeatureKey.MANUAL_FOCUS] = CapabilityState.Unlocked(
-            if (hasHardwareManualFocus) {
-                "Mode Fokus mendukung jarak lensa manual hardware & AE/AF Lock."
-            } else {
-                "Mode Fokus aktif dengan Tap-to-Focus, AE/AF Lock, & Depth Accent."
-            }
-        )
+        capabilities[FeatureKey.MANUAL_FOCUS] = if (hasHardwareManualFocus) {
+            CapabilityState.Unlocked("Mode Fokus mendukung jarak lensa manual hardware & AE/AF Lock.")
+        } else {
+            CapabilityState.Locked("Lensa tidak mendukung pengaturan jarak fokus manual.")
+        }
 
         val exposureState = cameraInfo.exposureState
         val supportsPro = hwLevelInt == CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_FULL ||
