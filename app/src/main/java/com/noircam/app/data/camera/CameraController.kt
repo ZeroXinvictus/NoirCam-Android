@@ -74,6 +74,21 @@ class CameraController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val postProcessExecutor = Executors.newFixedThreadPool(2)
     private var captureRotation = Surface.ROTATION_0
+    private var liveActive = false
+    private var liveCapturing = false
+    private var rollingRecording: Recording? = null
+    private var rollingFile: File? = null
+    private var rollingStartNs = 0L
+    private var previousSegment: File? = null
+    private var previousSegmentDurationUs = 0L
+    private var captureFinalized: ((Boolean) -> Unit)? = null
+    private val rollRunnable = Runnable { rollingRecording?.stop() }
+
+    private companion object {
+        const val SEGMENT_MS = 2000L
+        const val POST_ROLL_MS = 1500L
+        const val RETRY_MS = 1000L
+    }
     private val sound = MediaActionSound().apply {
         load(MediaActionSound.SHUTTER_CLICK)
         load(MediaActionSound.START_VIDEO_RECORDING)
@@ -125,6 +140,9 @@ class CameraController(
             onError("Kamera yang dipilih tidak tersedia di perangkat ini.")
             return
         }
+
+        if (liveCapturing) return
+        stopRolling()
 
         try {
             val report = cachedReports[state.isFrontCamera] ?: run {
@@ -360,6 +378,7 @@ class CameraController(
                             liveVidCapture
                         )
                         videoCapture = liveVidCapture
+                        startRolling()
                     } catch (_: Exception) {
                         provider.unbindAll()
                         videoCapture = null
@@ -541,30 +560,128 @@ class CameraController(
         )
     }
 
+    private fun startRolling() {
+        liveActive = true
+        liveCapturing = false
+        startSegment()
+    }
+
+    private fun stopRolling() {
+        liveActive = false
+        mainHandler.removeCallbacks(rollRunnable)
+        rollingRecording?.stop()
+        rollingRecording = null
+        rollingFile = null
+        rollingStartNs = 0L
+        previousSegment?.delete()
+        previousSegment = null
+        previousSegmentDurationUs = 0L
+    }
+
+    private fun startSegment() {
+        val vid = videoCapture ?: return
+        if (!liveActive || liveCapturing) return
+        val file = File(context.cacheDir, "live_seg_${System.nanoTime()}.mp4")
+        val pending = vid.output.prepareRecording(context, FileOutputOptions.Builder(file).build())
+        rollingFile = file
+        rollingStartNs = 0L
+        rollingRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
+            when (event) {
+                is VideoRecordEvent.Start -> {
+                    rollingStartNs = System.nanoTime()
+                    if (!liveCapturing) mainHandler.postDelayed(rollRunnable, SEGMENT_MS)
+                }
+                is VideoRecordEvent.Finalize -> onSegmentFinalized(file, event)
+                else -> Unit
+            }
+        }
+    }
+
+    private fun onSegmentFinalized(file: File, event: VideoRecordEvent.Finalize) {
+        if (liveCapturing && file == rollingFile) {
+            captureFinalized?.invoke(!event.hasError())
+            return
+        }
+        if (!liveActive) {
+            file.delete()
+            return
+        }
+        mainHandler.removeCallbacks(rollRunnable)
+        rollingRecording = null
+        previousSegment?.delete()
+        if (event.hasError()) {
+            file.delete()
+            previousSegment = null
+            previousSegmentDurationUs = 0L
+            mainHandler.postDelayed({
+                if (liveActive && !liveCapturing && rollingRecording == null) startSegment()
+            }, RETRY_MS)
+        } else {
+            previousSegment = file
+            previousSegmentDurationUs = event.recordingStats.recordedDurationNanos / 1000L
+            startSegment()
+        }
+    }
+
     fun captureLivePhoto(
         state: CameraUiState,
         onStillCapturedFlash: () -> Unit,
         onSaved: (Uri?) -> Unit,
         onError: (String) -> Unit
     ) {
+        if (liveCapturing) return
         val capture = imageCapture
-        val vidCapture = videoCapture
-        if (capture == null || vidCapture == null) {
+        val currentRecording = rollingRecording
+        val currentFile = rollingFile
+        if (capture == null || videoCapture == null || currentRecording == null || currentFile == null) {
             capturePhoto(state, {}, onSaved, onError)
             return
         }
 
+        liveCapturing = true
+        mainHandler.removeCallbacks(rollRunnable)
+
+        val pressOffsetUs = if (rollingStartNs == 0L) {
+            0L
+        } else {
+            ((System.nanoTime() - rollingStartNs) / 1000L).coerceAtLeast(0L)
+        }
+        val prevFile = previousSegment
+        val prevDurationUs = previousSegmentDurationUs
+        previousSegment = null
+        previousSegmentDurationUs = 0L
+
         val tempJpeg = File(context.cacheDir, "live_still_${System.currentTimeMillis()}.jpg")
-        val tempMp4 = File(context.cacheDir, "live_clip_${System.currentTimeMillis()}.mp4")
         val mainExecutor = ContextCompat.getMainExecutor(context)
 
         var stillDone = false
         var videoDone = false
         var failed = false
+        var errorMessage: String? = null
+
+        fun cleanupAndResume(message: String?) {
+            tempJpeg.delete()
+            prevFile?.delete()
+            currentFile.delete()
+            liveCapturing = false
+            captureFinalized = null
+            rollingRecording = null
+            rollingFile = null
+            if (liveActive) startSegment()
+            if (message != null) onError(message)
+        }
+
+        fun abort(message: String) {
+            if (failed) return
+            failed = true
+            errorMessage = message
+            if (videoDone) cleanupAndResume(message) else currentRecording.stop()
+        }
 
         fun tryFinalize() {
             if (failed || !stillDone || !videoDone) return
             postProcessExecutor.execute {
+                val clip = File(context.cacheDir, "live_clip_${System.currentTimeMillis()}.mp4")
                 val uri = runCatching {
                     PhotoPostProcessor.processInPlace(
                         sourceFile = tempJpeg,
@@ -577,16 +694,19 @@ class CameraController(
                         focusDepthStrength = 0f,
                         mirrorHorizontal = state.isFrontCamera && state.mirrorFrontPhoto
                     )
-                    MotionPhotoMuxer.saveMotionPhoto(
-                        context = context,
-                        jpegFile = tempJpeg,
-                        videoFile = tempMp4,
-                        presentationTimestampUs = 1_500_000L
-                    )
+                    val built = LiveClipBuilder.build(prevFile, prevDurationUs, currentFile, pressOffsetUs, clip)
+                    built?.let {
+                        MotionPhotoMuxer.saveMotionPhoto(
+                            context = context,
+                            jpegFile = tempJpeg,
+                            videoFile = it.file,
+                            presentationTimestampUs = it.presentationUs
+                        )
+                    }
                 }.getOrNull()
-                tempJpeg.delete()
-                tempMp4.delete()
+                clip.delete()
                 mainHandler.post {
+                    cleanupAndResume(null)
                     if (uri != null) {
                         onSaved(uri)
                     } else {
@@ -596,64 +716,36 @@ class CameraController(
             }
         }
 
-        val hasAudioPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-
-        val fileOutput = FileOutputOptions.Builder(tempMp4).build()
-        val pendingRec = vidCapture.output.prepareRecording(context, fileOutput).apply {
-            if (hasAudioPermission) {
-                withAudioEnabled()
+        captureFinalized = { ok ->
+            videoDone = true
+            when {
+                failed -> cleanupAndResume(errorMessage)
+                !ok -> {
+                    failed = true
+                    cleanupAndResume("Gagal merekam Live Photo.")
+                }
+                else -> tryFinalize()
             }
         }
 
-        var liveRecording: Recording? = null
-        liveRecording = pendingRec.start(mainExecutor) { event ->
-            when (event) {
-                is VideoRecordEvent.Start -> {
-                    mainHandler.postDelayed({
-                        onStillCapturedFlash()
-                        sound.play(MediaActionSound.SHUTTER_CLICK)
-                        val jpegOut = ImageCapture.OutputFileOptions.Builder(tempJpeg).build()
-                        capture.takePicture(
-                            jpegOut,
-                            mainExecutor,
-                            object : ImageCapture.OnImageSavedCallback {
-                                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                    stillDone = true
-                                    tryFinalize()
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    failed = true
-                                    liveRecording?.stop()
-                                    tempJpeg.delete()
-                                    tempMp4.delete()
-                                    onError("Gagal mengambil frame Live Photo: ${exception.localizedMessage}")
-                                }
-                            }
-                        )
-                    }, 1500L)
-
-                    mainHandler.postDelayed({
-                        liveRecording?.stop()
-                    }, 3400L)
+        onStillCapturedFlash()
+        sound.play(MediaActionSound.SHUTTER_CLICK)
+        capture.takePicture(
+            ImageCapture.OutputFileOptions.Builder(tempJpeg).build(),
+            mainExecutor,
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    stillDone = true
+                    tryFinalize()
                 }
 
-                is VideoRecordEvent.Finalize -> {
-                    if (event.hasError() && !failed) {
-                        failed = true
-                        tempJpeg.delete()
-                        tempMp4.delete()
-                        onError("Gagal merekam Live Photo (kode ${event.error}).")
-                    } else {
-                        videoDone = true
-                        tryFinalize()
-                    }
+                override fun onError(exception: ImageCaptureException) {
+                    abort("Gagal mengambil frame Live Photo: ${exception.localizedMessage}")
                 }
             }
-        }
+        )
+
+        mainHandler.postDelayed({ currentRecording.stop() }, POST_ROLL_MS)
     }
 
     fun toggleVideoRecording(
@@ -828,6 +920,7 @@ class CameraController(
         mainHandler.removeCallbacksAndMessages(null)
         activeRecording?.stop()
         activeRecording = null
+        stopRolling()
         cameraProvider?.unbindAll()
         postProcessExecutor.shutdown()
         sound.release()
