@@ -45,6 +45,7 @@ import com.noircam.app.domain.model.AspectRatioOption
 import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.UltraWideSupportType
+import com.noircam.app.domain.model.isVideoUiMode
 import com.noircam.app.presentation.components.AeAfLockBadge
 import com.noircam.app.presentation.components.BottomControlDeck
 import com.noircam.app.presentation.components.FeatureControlSheet
@@ -107,7 +108,7 @@ fun CameraScreen(
 
     val hudSpec = uiState.capabilityReport.spec
     val hudItems = buildList {
-        if (uiState.captureMode == CaptureMode.VIDEO) {
+        if (uiState.captureMode.isVideoUiMode) {
             add("${uiState.selectedResolution.label} ${uiState.selectedFrameRate.fps}")
         } else {
             hudSpec.megapixels.substringBefore(" (").takeIf { it != "N/A" }?.let { add(it) }
@@ -138,7 +139,23 @@ fun CameraScreen(
         val current = viewModel.uiState.value
         if (current.shutterSoundEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when {
-            current.captureMode == CaptureMode.VIDEO -> {
+            current.captureMode == CaptureMode.TIMELAPSE -> {
+                controller.toggleTimelapse(
+                    previewView = previewView,
+                    speed = current.timeLapseSpeed,
+                    onStarted = viewModel::onRecordingStarted,
+                    onTick = viewModel::onRecordingTick,
+                    onFinalized = { uri, err ->
+                        if (err != null) {
+                            viewModel.onRecordingStoppedWithError(err)
+                        } else {
+                            viewModel.onMediaSaved(uri, isVideo = true)
+                        }
+                    }
+                )
+            }
+
+            current.captureMode.isVideoUiMode -> {
                 controller.toggleVideoRecording(
                     onRecordingStarted = viewModel::onRecordingStarted,
                     onDurationTick = viewModel::onRecordingTick,
@@ -190,7 +207,7 @@ fun CameraScreen(
             viewModel.cancelTimerCountdown()
             return
         }
-        if (uiState.captureMode == CaptureMode.VIDEO) {
+        if (uiState.captureMode.isVideoUiMode) {
             executeCaptureAction()
         } else {
             viewModel.startTimerCountdown { executeCaptureAction() }
@@ -256,7 +273,8 @@ fun CameraScreen(
         uiState.stabilizationEnabled,
         uiState.livePhotoEnabled,
         uiState.hdrEnabled,
-        uiState.highQualityPhoto
+        uiState.highQualityPhoto,
+        uiState.slowMoFps
     ) {
         if (!cameraReady) return@LaunchedEffect
         controller.bindCamera(
@@ -269,7 +287,7 @@ fun CameraScreen(
         controller.updateFlashMode(
             option = uiState.flashOption,
             flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
-            isVideoMode = uiState.captureMode == CaptureMode.VIDEO
+            isVideoMode = uiState.captureMode.isVideoUiMode
         )
     }
 
@@ -281,7 +299,7 @@ fun CameraScreen(
         controller.updateFlashMode(
             option = uiState.flashOption,
             flashUnlocked = uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT),
-            isVideoMode = uiState.captureMode == CaptureMode.VIDEO
+            isVideoMode = uiState.captureMode.isVideoUiMode
         )
     }
 
@@ -312,7 +330,7 @@ fun CameraScreen(
             .background(NoirPalette.Background)
     ) {
         val previewAspect = if (
-            uiState.captureMode != CaptureMode.VIDEO && uiState.aspectRatio == AspectRatioOption.RATIO_4_3
+            !uiState.captureMode.isVideoUiMode && uiState.aspectRatio == AspectRatioOption.RATIO_4_3
         ) {
             3f / 4f
         } else {
@@ -356,7 +374,7 @@ fun CameraScreen(
                     }
             )
 
-            if (uiState.captureMode != CaptureMode.VIDEO) {
+            if (!uiState.captureMode.isVideoUiMode) {
                 LiveFilterPreviewWash(filter = uiState.selectedFilter)
             }
 
@@ -421,6 +439,8 @@ fun CameraScreen(
             onSelectUltraWide05x = viewModel::selectUltraWide05x,
             onSelectZoom = viewModel::selectStandardZoom,
             onSelectFilter = viewModel::selectFilter,
+            onSelectTimeLapseSpeed = viewModel::selectTimeLapseSpeed,
+            onSelectSlowMoFps = viewModel::selectSlowMoFps,
             onExposureChanged = viewModel::updateExposure,
             onSelectWhiteBalance = viewModel::selectWhiteBalance,
             onManualFocusChanged = viewModel::updateManualFocus,

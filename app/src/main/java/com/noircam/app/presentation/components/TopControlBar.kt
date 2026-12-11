@@ -32,6 +32,7 @@ import com.noircam.app.domain.model.CaptureMode
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.TimerOption
+import com.noircam.app.domain.model.isVideoUiMode
 import com.noircam.app.presentation.theme.NoirPalette
 import com.noircam.app.presentation.theme.NoirType
 
@@ -52,7 +53,7 @@ fun TopControlBar(
     val stabUnlocked = report.isUnlocked(FeatureKey.VIDEO_STABILIZATION) ||
         report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION) ||
         report.isUnlocked(FeatureKey.PREVIEW_STABILIZATION)
-    val isVideo = state.captureMode == CaptureMode.VIDEO
+    val isVideo = state.captureMode.isVideoUiMode
     val busy = state.isRecording || state.isCapturingLivePhoto
 
     val flashIcon = when (state.flashOption) {

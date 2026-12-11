@@ -54,6 +54,7 @@ import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.domain.model.WhiteBalancePreset
+import com.noircam.app.domain.model.usesVideoPipeline
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -70,6 +71,8 @@ class CameraController(
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
+    private var slowMotionMode = false
+    private var timelapse: TimelapseRecorder? = null
     private val cachedReports = mutableMapOf<Boolean, DeviceCapabilityReport>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val postProcessExecutor = Executors.newFixedThreadPool(2)
@@ -192,7 +195,16 @@ class CameraController(
                 resolveCameraSelector(physicalSelector, state, report)
             }
 
-            val useWideFrame = state.captureMode == CaptureMode.VIDEO ||
+            val slowMoTarget = if (
+                state.captureMode == CaptureMode.SLOMO &&
+                !safeMode &&
+                report.isUnlocked(FeatureKey.SLOW_MOTION) &&
+                state.slowMoFps in report.spec.slowMoFpsOptions
+            ) state.slowMoFps else 0
+            slowMotionMode = state.captureMode == CaptureMode.SLOMO
+
+            val useWideFrame = state.captureMode.usesVideoPipeline ||
+                state.captureMode == CaptureMode.TIMELAPSE ||
                 state.aspectRatio == AspectRatioOption.RATIO_16_9
 
             val aspectRatioStrategy = if (useWideFrame) {
@@ -243,7 +255,12 @@ class CameraController(
                     CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
                 )
             }
-            if (state.captureMode == CaptureMode.VIDEO && state.selectedFrameRate.fps == 60 && fps60Unlocked) {
+            if (slowMoTarget > 0) {
+                previewInterop.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
+                    Range(slowMoTarget, slowMoTarget)
+                )
+            } else if (state.captureMode == CaptureMode.VIDEO && state.selectedFrameRate.fps == 60 && fps60Unlocked) {
                 previewInterop.setCaptureRequestOption(
                     CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
                     Range(60, 60)
@@ -291,7 +308,7 @@ class CameraController(
                 CaptureRequest.TONEMAP_MODE,
                 CaptureRequest.TONEMAP_MODE_HIGH_QUALITY
             )
-            if (state.captureMode != CaptureMode.VIDEO) {
+            if (!state.captureMode.usesVideoPipeline) {
                 previewInterop.setCaptureRequestOption(
                     CaptureRequest.EDGE_MODE,
                     CaptureRequest.EDGE_MODE_HIGH_QUALITY
@@ -301,7 +318,7 @@ class CameraController(
                     CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
                 )
             }
-            val afMode = if (state.captureMode == CaptureMode.VIDEO) {
+            val afMode = if (state.captureMode.usesVideoPipeline) {
                 CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
             } else {
                 CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
@@ -326,8 +343,10 @@ class CameraController(
                 report.isUnlocked(FeatureKey.LIVE_PHOTO)
 
             when {
-                state.captureMode == CaptureMode.VIDEO -> {
-                    val targetQuality = if (report.isUnlocked(state.selectedResolution.featureKey)) {
+                state.captureMode.usesVideoPipeline -> {
+                    val targetQuality = if (state.captureMode == CaptureMode.SLOMO) {
+                        if (report.isUnlocked(FeatureKey.FHD_1080P)) Quality.FHD else Quality.HD
+                    } else if (report.isUnlocked(state.selectedResolution.featureKey)) {
                         state.selectedResolution.cameraXQuality
                     } else if (report.isUnlocked(FeatureKey.FHD_1080P)) {
                         Quality.FHD
@@ -348,7 +367,9 @@ class CameraController(
                     if (state.stabilizationEnabled && eisUnlocked) {
                         videoBuilder.setVideoStabilizationEnabled(true)
                     }
-                    if (state.selectedFrameRate.fps == 60 && fps60Unlocked) {
+                    if (slowMoTarget > 0) {
+                        videoBuilder.setTargetFrameRate(Range(slowMoTarget, slowMoTarget))
+                    } else if (state.selectedFrameRate.fps == 60 && fps60Unlocked) {
                         videoBuilder.setTargetFrameRate(Range(60, 60))
                     } else {
                         videoBuilder.setTargetFrameRate(Range(30, 30))
@@ -442,7 +463,7 @@ class CameraController(
         state: CameraUiState,
         report: DeviceCapabilityReport
     ): CameraSelector {
-        if (state.captureMode == CaptureMode.VIDEO || state.livePhotoEnabled) return baseSelector
+        if (state.captureMode.usesVideoPipeline || state.livePhotoEnabled) return baseSelector
         val ext = extensionsManager ?: return baseSelector
 
         return when {
@@ -782,6 +803,11 @@ class CameraController(
             return
         }
 
+        if (slowMotionMode) {
+            startSlowMotion(vidCapture, onRecordingStarted, onDurationTick, onRecordingFinalized)
+            return
+        }
+
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(System.currentTimeMillis())
         val contentValues = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "NOIRCAM_VID_$timestamp")
@@ -825,8 +851,86 @@ class CameraController(
                         onRecordingFinalized(event.outputResults.outputUri, null)
                     }
                 }
+                else -> Unit
             }
         }
+    }
+
+    private fun startSlowMotion(
+        vidCapture: VideoCapture<Recorder>,
+        onRecordingStarted: () -> Unit,
+        onDurationTick: (Long) -> Unit,
+        onRecordingFinalized: (Uri?, String?) -> Unit
+    ) {
+        val raw = File(context.cacheDir, "slomo_raw_${System.currentTimeMillis()}.mp4")
+        val started = runCatching {
+            vidCapture.output
+                .prepareRecording(context, FileOutputOptions.Builder(raw).build())
+                .start(ContextCompat.getMainExecutor(context)) { event ->
+                    when (event) {
+                        is VideoRecordEvent.Start -> {
+                            playSound(MediaActionSound.START_VIDEO_RECORDING)
+                            onRecordingStarted()
+                        }
+                        is VideoRecordEvent.Status -> {
+                            onDurationTick(TimeUnit.NANOSECONDS.toSeconds(event.recordingStats.recordedDurationNanos))
+                        }
+                        is VideoRecordEvent.Finalize -> {
+                            activeRecording = null
+                            if (event.hasError()) {
+                                raw.delete()
+                                onRecordingFinalized(null, "Rekaman Slo-Mo gagal (kode ${event.error}).")
+                            } else {
+                                postProcessExecutor.execute {
+                                    val uri = SlowMotionProcessor.saveSlowMotion(context, raw)
+                                    raw.delete()
+                                    mainHandler.post {
+                                        if (uri != null) onRecordingFinalized(uri, null)
+                                        else onRecordingFinalized(null, "Gagal memproses video Slo-Mo.")
+                                    }
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+        }
+        activeRecording = started.getOrNull()
+        if (started.isFailure) {
+            raw.delete()
+            onRecordingFinalized(null, "Perangkat gagal memulai Slo-Mo.")
+        }
+    }
+
+    fun toggleTimelapse(
+        previewView: PreviewView,
+        speed: Int,
+        onStarted: () -> Unit,
+        onTick: (Long) -> Unit,
+        onFinalized: (Uri?, String?) -> Unit
+    ) {
+        val running = timelapse
+        if (running != null) {
+            running.stop()
+            timelapse = null
+            playSound(MediaActionSound.STOP_VIDEO_RECORDING)
+            return
+        }
+        val recorder = TimelapseRecorder(
+            context = context,
+            previewView = previewView,
+            speed = speed,
+            mainHandler = mainHandler,
+            onTick = onTick,
+            onFinalized = { uri, error ->
+                timelapse = null
+                onFinalized(uri, error)
+            }
+        )
+        timelapse = recorder
+        playSound(MediaActionSound.START_VIDEO_RECORDING)
+        recorder.start()
+        onStarted()
     }
 
     fun setVideoRecordingPaused(paused: Boolean) {
@@ -936,6 +1040,8 @@ class CameraController(
         mainHandler.removeCallbacksAndMessages(null)
         activeRecording?.stop()
         activeRecording = null
+        timelapse?.abort()
+        timelapse = null
         stopRolling()
         cameraProvider?.unbindAll()
         postProcessExecutor.shutdown()

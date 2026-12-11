@@ -21,7 +21,9 @@ enum class FeatureKey(val title: String, val shortLabel: String) {
     RAW_CAPTURE("RAW DNG Output", "RAW"),
     FLASH_UNIT("LED Flash", "Flash"),
     OPTICAL_ZOOM("Zoom Lensa", "Zoom"),
-    GYRO_HORIZON("Horizon Level", "Level")
+    GYRO_HORIZON("Horizon Level", "Level"),
+    SLOW_MOTION("Slo-Mo 120/240 FPS", "Slo-Mo"),
+    TIME_LAPSE("Time-Lapse 2x - 60x", "Lapse")
 }
 
 sealed interface CapabilityState {
@@ -53,6 +55,8 @@ enum class CaptureMode(val label: String) {
     AI_PHOTO("AI Foto"),
     PHOTO("Foto"),
     VIDEO("Video"),
+    SLOMO("Slo-Mo"),
+    TIMELAPSE("Time-Lapse"),
     FOCUS("Fokus"),
     PRO("Pro")
 }
@@ -212,7 +216,8 @@ data class SensorHardwareSpec(
     val hasHardwareHdrExtension: Boolean = false,
     val hasHardwareManualFocus: Boolean = false,
     val ultraWideSupportType: UltraWideSupportType = UltraWideSupportType.NONE,
-    val ultraWideCameraId: String? = null
+    val ultraWideCameraId: String? = null,
+    val slowMoFpsOptions: List<Int> = emptyList()
 )
 
 data class DeviceCapabilityReport(
@@ -236,6 +241,8 @@ data class DeviceCapabilityReport(
 fun CaptureMode.requiredFeature(): FeatureKey? = when (this) {
     CaptureMode.NIGHT -> FeatureKey.NIGHT_MODE
     CaptureMode.DAYLIGHT -> FeatureKey.HDR_PHOTO
+    CaptureMode.SLOMO -> FeatureKey.SLOW_MOTION
+    CaptureMode.TIMELAPSE -> FeatureKey.TIME_LAPSE
     CaptureMode.FOCUS -> FeatureKey.MANUAL_FOCUS
     CaptureMode.PRO -> FeatureKey.PRO_MANUAL_CONTROL
     else -> null
@@ -243,3 +250,11 @@ fun CaptureMode.requiredFeature(): FeatureKey? = when (this) {
 
 fun DeviceCapabilityReport.supportsMode(mode: CaptureMode): Boolean =
     mode.requiredFeature()?.let { isUnlocked(it) } ?: true
+
+val TIME_LAPSE_SPEEDS: List<Int> = listOf(2, 5, 10, 15, 30, 60)
+
+val CaptureMode.isVideoUiMode: Boolean
+    get() = this == CaptureMode.VIDEO || this == CaptureMode.SLOMO || this == CaptureMode.TIMELAPSE
+
+val CaptureMode.usesVideoPipeline: Boolean
+    get() = this == CaptureMode.VIDEO || this == CaptureMode.SLOMO

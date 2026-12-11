@@ -20,6 +20,7 @@ import com.noircam.app.domain.model.UltraWideSupportType
 import com.noircam.app.domain.model.VideoResolution
 import com.noircam.app.domain.model.WhiteBalancePreset
 import com.noircam.app.domain.model.supportsMode
+import com.noircam.app.domain.model.isVideoUiMode
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -158,6 +159,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun selectCaptureMode(mode: CaptureMode) {
         if (_uiState.value.isRecording || _uiState.value.isCapturingLivePhoto) return
         val report = _uiState.value.capabilityReport
+        if (!report.supportsMode(mode) && mode != CaptureMode.PRO) {
+            showBanner("Mode ${mode.label} tidak didukung perangkat ini.")
+            return
+        }
         if (mode == CaptureMode.PRO && !report.isUnlocked(FeatureKey.PRO_MANUAL_CONTROL)) {
             showLockedNotice(FeatureKey.PRO_MANUAL_CONTROL)
             return
@@ -165,7 +170,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 captureMode = mode,
-                showFilterStrip = if (mode == CaptureMode.VIDEO) false else it.showFilterStrip
+                showFilterStrip = if (mode.isVideoUiMode) false else it.showFilterStrip
             )
         }
     }
@@ -245,12 +250,23 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         showBanner("Frame rate ${option.label}")
     }
 
+    fun selectTimeLapseSpeed(speed: Int) {
+        if (_uiState.value.isRecording) return
+        _uiState.update { it.copy(timeLapseSpeed = speed) }
+    }
+
+    fun selectSlowMoFps(fps: Int) {
+        val state = _uiState.value
+        if (state.isRecording || fps !in state.capabilityReport.spec.slowMoFpsOptions) return
+        _uiState.update { it.copy(slowMoFps = fps) }
+    }
+
     fun selectFilter(filter: CameraFilter) {
         _uiState.update { it.copy(selectedFilter = filter) }
     }
 
     fun toggleFilterStrip() {
-        if (_uiState.value.captureMode == CaptureMode.VIDEO) {
+        if (_uiState.value.captureMode.isVideoUiMode) {
             showBanner("Filter warna tersedia di mode Foto, Malam, Siang, Fokus, dan Pro")
             return
         }

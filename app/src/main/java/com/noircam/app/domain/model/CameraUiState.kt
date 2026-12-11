@@ -32,6 +32,8 @@ data class CameraUiState(
     val gridEnabled: Boolean = false,
     val horizonLevelEnabled: Boolean = true,
     val shutterSoundEnabled: Boolean = true,
+    val slowMoFps: Int = 120,
+    val timeLapseSpeed: Int = 10,
     val zoomRatio: Float = 1.0f,
     val exposureIndex: Int = 0,
     val isAeAfLocked: Boolean = false,

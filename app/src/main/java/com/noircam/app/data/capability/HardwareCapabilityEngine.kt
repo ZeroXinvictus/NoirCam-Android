@@ -157,6 +157,17 @@ class HardwareCapabilityEngine(private val context: Context) {
             CapabilityState.Locked("Maksimum frame rate lensa ini adalah $maxFps fps.")
         }
 
+        val slowMoOptions = listOf(120, 240).filter { target ->
+            fpsRanges?.any { it.upper >= target } == true
+        }
+        capabilities[FeatureKey.SLOW_MOTION] = if (slowMoOptions.isNotEmpty() && supportedQualities.isNotEmpty()) {
+            CapabilityState.Unlocked("Slo-Mo ${slowMoOptions.joinToString("/")} fps didukung hardware.")
+        } else {
+            CapabilityState.Locked("Lensa ini tidak mendukung rekaman 120/240 fps.")
+        }
+
+        capabilities[FeatureKey.TIME_LAPSE] = CapabilityState.Unlocked("Time-Lapse didukung semua perangkat.")
+
         capabilities[FeatureKey.LIVE_PHOTO] = if (supportedQualities.isNotEmpty()) {
             CapabilityState.Unlocked("Live Photo 3 detik ala iPhone aktif (Motion Photo).")
         } else {
@@ -313,7 +324,8 @@ class HardwareCapabilityEngine(private val context: Context) {
             hasHardwareHdrExtension = hdrAvailable,
             hasHardwareManualFocus = hasHardwareManualFocus,
             ultraWideSupportType = ultraWideType,
-            ultraWideCameraId = ultraWideCameraId
+            ultraWideCameraId = ultraWideCameraId,
+            slowMoFpsOptions = slowMoOptions
         )
 
         return DeviceCapabilityReport(

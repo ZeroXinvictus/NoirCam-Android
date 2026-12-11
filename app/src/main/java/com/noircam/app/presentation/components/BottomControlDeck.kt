@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.CaptureMode
+import com.noircam.app.domain.model.TIME_LAPSE_SPEEDS
+import com.noircam.app.domain.model.isVideoUiMode
 import com.noircam.app.domain.model.DeviceCapabilityReport
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.WhiteBalancePreset
@@ -92,6 +95,8 @@ fun BottomControlDeck(
     onSelectUltraWide05x: () -> Unit,
     onSelectZoom: (Float) -> Unit,
     onSelectFilter: (CameraFilter) -> Unit,
+    onSelectTimeLapseSpeed: (Int) -> Unit,
+    onSelectSlowMoFps: (Int) -> Unit,
     onExposureChanged: (Int) -> Unit,
     onSelectWhiteBalance: (WhiteBalancePreset) -> Unit,
     onManualFocusChanged: (Float) -> Unit,
@@ -127,7 +132,27 @@ fun BottomControlDeck(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        if (state.showFilterStrip && state.captureMode != CaptureMode.VIDEO) {
+        if (state.captureMode == CaptureMode.TIMELAPSE && !state.isRecording) {
+            ModeOptionChips(
+                options = TIME_LAPSE_SPEEDS,
+                selected = state.timeLapseSpeed,
+                label = { "${it}x" },
+                onSelect = onSelectTimeLapseSpeed
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (state.captureMode == CaptureMode.SLOMO && !state.isRecording) {
+            ModeOptionChips(
+                options = spec.slowMoFpsOptions,
+                selected = state.slowMoFps,
+                label = { "$it fps" },
+                onSelect = onSelectSlowMoFps
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (state.showFilterStrip && !state.captureMode.isVideoUiMode) {
             FilterStripBar(
                 selectedFilter = state.selectedFilter,
                 onSelectFilter = onSelectFilter
@@ -202,7 +227,7 @@ fun BottomControlDeck(
             }
 
             FlagshipShutterButton(
-                isVideoMode = state.captureMode == CaptureMode.VIDEO,
+                isVideoMode = state.captureMode.isVideoUiMode,
                 isRecording = state.isRecording,
                 isLiveCapturing = state.isCapturingLivePhoto,
                 isBusy = state.isCapturingPhoto,
@@ -707,5 +732,36 @@ private fun FlagshipShutterButton(
                 .clip(RoundedCornerShape(innerRadius))
                 .background(innerColor)
         )
+    }
+}
+
+
+@Composable
+private fun ModeOptionChips(
+    options: List<Int>,
+    selected: Int,
+    label: (Int) -> String,
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { option ->
+            val active = option == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (active) NoirPalette.CameraAccent else NoirPalette.SurfaceCard)
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = label(option),
+                    color = if (active) NoirPalette.Background else NoirPalette.TextPrimary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
     }
 }
