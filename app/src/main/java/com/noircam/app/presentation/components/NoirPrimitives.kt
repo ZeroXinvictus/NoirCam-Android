@@ -64,8 +64,9 @@ fun Modifier.pressable(
 
 fun Modifier.glass(shape: Shape): Modifier = this
     .clip(shape)
-    .background(NoirPalette.GlassFill, shape)
-    .border(0.8.dp, NoirPalette.GlassStroke, shape)
+    .background(NoirPalette.LiquidTint, shape)
+    .background(NoirPalette.LiquidFill, shape)
+    .border(1.dp, NoirPalette.LiquidEdge, shape)
 
 @Composable
 fun GlassIconButton(

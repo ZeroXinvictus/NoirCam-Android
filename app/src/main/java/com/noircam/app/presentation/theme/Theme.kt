@@ -27,6 +27,18 @@ object NoirPalette {
     val GlassFill = Color(0x8C101014)
     val GlassStroke = Color(0x1FFFFFFF)
 
+    val LiquidFill = Brush.linearGradient(
+        colors = listOf(Color(0x40FFFFFF), Color(0x14FFFFFF), Color(0x26FFFFFF)),
+        start = androidx.compose.ui.geometry.Offset(0f, 0f),
+        end = androidx.compose.ui.geometry.Offset(260f, 260f)
+    )
+    val LiquidTint = Color(0x66121216)
+    val LiquidEdge = Brush.linearGradient(
+        colors = listOf(Color(0xB3FFFFFF), Color(0x1AFFFFFF), Color(0x00FFFFFF), Color(0x66FFFFFF)),
+        start = androidx.compose.ui.geometry.Offset(0f, 0f),
+        end = androidx.compose.ui.geometry.Offset(220f, 220f)
+    )
+
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFFA2A2AE)
     val TextMuted = Color(0xFF6B6B76)

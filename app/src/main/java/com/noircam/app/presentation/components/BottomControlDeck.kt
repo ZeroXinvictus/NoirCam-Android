@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -383,7 +384,7 @@ private fun GalleryThumbnailButton(
             .pressable(onClick = onClick)
             .clip(shape)
             .background(NoirPalette.SurfaceCard)
-            .border(1.2.dp, NoirPalette.GlassStroke, shape),
+            .border(1.2.dp, NoirPalette.LiquidEdge, shape),
         contentAlignment = Alignment.Center
     ) {
         val bmp = thumbBitmap
@@ -520,8 +521,9 @@ private fun ProModeControlBar(
                     modifier = Modifier
                         .pressable(onClick = { onSelectWhiteBalance(wb) }, scaleDown = 0.94f)
                         .clip(PillShape)
-                        .background(if (selected) NoirPalette.CameraAccent else NoirPalette.GlassFill, PillShape)
-                        .border(0.8.dp, if (selected) Color.Transparent else NoirPalette.GlassStroke, PillShape)
+                        .background(if (selected) NoirPalette.CameraAccent else NoirPalette.LiquidTint, PillShape)
+                        .background(if (selected) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else NoirPalette.LiquidFill, PillShape)
+                        .border(1.dp, if (selected) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else NoirPalette.LiquidEdge, PillShape)
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
@@ -752,7 +754,9 @@ private fun ModeOptionChips(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) NoirPalette.CameraAccent else NoirPalette.SurfaceCard)
+                    .background(if (active) NoirPalette.CameraAccent else NoirPalette.LiquidTint)
+                    .background(if (active) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else NoirPalette.LiquidFill)
+                    .border(1.dp, if (active) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)) else NoirPalette.LiquidEdge, RoundedCornerShape(50))
                     .clickable { onSelect(option) }
                     .padding(horizontal = 14.dp, vertical = 7.dp)
             ) {
