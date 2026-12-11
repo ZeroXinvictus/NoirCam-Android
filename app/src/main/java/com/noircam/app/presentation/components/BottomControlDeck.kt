@@ -65,6 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraFilter
 import com.noircam.app.domain.model.CameraUiState
@@ -670,6 +674,14 @@ private fun FlagshipShutterButton(
     Box(
         modifier = Modifier
             .size(86.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = when {
+                    isRecording -> "Hentikan rekaman"
+                    isVideoMode -> "Mulai rekam video"
+                    else -> "Ambil foto"
+                }
+            }
             .pressable(onClick = onClick, enabled = !isBusy && !isLiveCapturing, scaleDown = 0.9f),
         contentAlignment = Alignment.Center
     ) {

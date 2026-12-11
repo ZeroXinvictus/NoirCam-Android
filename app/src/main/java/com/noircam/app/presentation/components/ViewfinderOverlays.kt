@@ -106,12 +106,32 @@ fun HorizonStabilizerOverlay(
     isAligned: Boolean,
     modifier: Modifier = Modifier
 ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        HorizonGuides(rollDegrees = rollDegrees, isAligned = isAligned)
+        if (!isAligned) {
+            Text(
+                text = String.format(Locale.US, "%+.1f°", -rollDegrees),
+                style = NoirType.MonoSmall,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = 22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HorizonGuides(
+    rollDegrees: Float,
+    isAligned: Boolean
+) {
     val animatedRoll by animateFloatAsState(
         targetValue = rollDegrees,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "horizonRoll"
     )
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
         val centerX = size.width / 2f
         val centerY = size.height / 2f
         val guideColor = if (isAligned) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +82,15 @@ fun CameraScreen(
     }
 
     var cameraReady by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = uiState.showFilterStrip && !uiState.showFeatureSheet && !uiState.showInspectorSheet) {
+        viewModel.toggleFilterStrip()
+    }
+
+    DisposableEffect(previewView) {
+        previewView.keepScreenOn = true
+        onDispose { previewView.keepScreenOn = false }
+    }
 
     LaunchedEffect(Unit) {
         val latest = withContext(Dispatchers.IO) { queryLatestGalleryImageUri(context) }
