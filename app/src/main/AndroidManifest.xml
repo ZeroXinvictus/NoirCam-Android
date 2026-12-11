@@ -17,6 +17,14 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_GALLERY" />
+        </intent>
+        <package android:name="com.google.android.apps.photos" />
+    </queries>
+
     <application
         android:name=".NoirCamApplication"
         android:allowBackup="true"

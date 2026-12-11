@@ -163,7 +163,7 @@ class CameraController(
                 AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
             }
 
-            val previewTargetSize = if (useWideFrame) Size(1920, 1080) else Size(1920, 1440)
+            val previewTargetSize = if (useWideFrame) Size(2560, 1440) else Size(2560, 1920)
 
             val previewResolutionSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(aspectRatioStrategy)
@@ -247,6 +247,16 @@ class CameraController(
                 CaptureRequest.TONEMAP_MODE,
                 CaptureRequest.TONEMAP_MODE_HIGH_QUALITY
             )
+            if (state.captureMode != CaptureMode.VIDEO) {
+                previewInterop.setCaptureRequestOption(
+                    CaptureRequest.EDGE_MODE,
+                    CaptureRequest.EDGE_MODE_HIGH_QUALITY
+                )
+                previewInterop.setCaptureRequestOption(
+                    CaptureRequest.NOISE_REDUCTION_MODE,
+                    CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+                )
+            }
             val afMode = if (state.captureMode == CaptureMode.VIDEO) {
                 CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
             } else {

@@ -405,7 +405,7 @@ fun CameraScreen(
             },
             onSwitchCamera = viewModel::switchCamera,
             onOpenGallery = {
-                openNativeGallery(context) {
+                openNativeGallery(context, uiState.lastCapturedUri) {
                     viewModel.showBanner("Aplikasi galeri tidak ditemukan.")
                 }
             },
@@ -439,26 +439,36 @@ fun CameraScreen(
     }
 }
 
-private fun openNativeGallery(context: Context, onFailed: () -> Unit) {
-    val gallerySelector = Intent.makeMainSelectorActivity(
+private fun openNativeGallery(context: Context, uri: Uri?, onFailed: () -> Unit) {
+    val target = uri ?: queryLatestGalleryImageUri(context)
+    if (target == null) {
+        onFailed()
+        return
+    }
+
+    val mime = context.contentResolver.getType(target) ?: "image/*"
+
+    fun viewIntent(pkg: String?) = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(target, mime)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (pkg != null) setPackage(pkg)
+    }
+
+    val pm = context.packageManager
+    val galleryPkg = Intent.makeMainSelectorActivity(
         Intent.ACTION_MAIN,
         Intent.CATEGORY_APP_GALLERY
-    ).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    ).let { pm.resolveActivity(it, 0)?.activityInfo?.packageName }
+
+    val candidates = listOfNotNull(galleryPkg, "com.google.android.apps.photos", null)
+    for (pkg in candidates) {
+        val started = runCatching {
+            context.startActivity(viewIntent(pkg))
+            true
+        }.getOrDefault(false)
+        if (started) return
     }
-
-    val startedGallery = runCatching {
-        context.startActivity(gallerySelector)
-        true
-    }.getOrDefault(false)
-
-    if (startedGallery) return
-
-    val fallbackView = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(fallbackView) }.onFailure { onFailed() }
+    onFailed()
 }
 
 private fun queryLatestGalleryImageUri(context: Context): Uri? {
