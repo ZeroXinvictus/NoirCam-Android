@@ -273,11 +273,15 @@ class CameraController(
                 it.surfaceProvider = previewView.surfaceProvider
             }
 
+            val liveStillMode = (state.captureMode == CaptureMode.PHOTO || state.captureMode == CaptureMode.AI_PHOTO) &&
+                state.livePhotoEnabled &&
+                report.isUnlocked(FeatureKey.LIVE_PHOTO)
+
             val imageCaptureBuilder = ImageCapture.Builder()
                 .setResolutionSelector(photoResolutionSelector)
                 .setJpegQuality(if (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA) 100 else 92)
                 .setCaptureMode(
-                    if (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA) {
+                    if (!liveStillMode && (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA)) {
                         ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
                     } else {
                         ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
