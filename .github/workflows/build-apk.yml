@@ -56,7 +56,7 @@ jobs:
         run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
 
       - name: Save persistent debug keystore
-        if: always() && steps.keystore-cache.outputs.cache-hit != 'true' && hashFiles('~/.android/debug.keystore') != ''
+        if: always() && steps.keystore-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ~/.android/debug.keystore
