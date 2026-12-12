@@ -279,7 +279,7 @@ class CameraController(
 
             val imageCaptureBuilder = ImageCapture.Builder()
                 .setResolutionSelector(photoResolutionSelector)
-                .setJpegQuality(if (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA) 100 else 92)
+                .setJpegQuality(if (liveStillMode || state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA) 100 else 92)
                 .setCaptureMode(
                     if (!liveStillMode && (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA)) {
                         ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
@@ -743,7 +743,7 @@ class CameraController(
                         sourceFile = tempJpeg,
                         filter = state.selectedFilter,
                         captureMode = state.captureMode,
-                        useAiEnhancer = state.captureMode == CaptureMode.AI_PHOTO || state.highQualityPhoto,
+                        useAiEnhancer = true,
                         useSoftwareNightBoost = false,
                         useSoftwareDaylightBoost = false,
                         useFocusDepthAccent = false,
