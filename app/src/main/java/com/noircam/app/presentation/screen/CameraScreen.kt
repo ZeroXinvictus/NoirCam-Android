@@ -463,7 +463,31 @@ fun CameraScreen(
             9f / 16f
         }
 
-        if (fillLight) {
+        val fillSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(
+            dampingRatio = 0.82f,
+            stiffness = 260f
+        )
+        val fillPadH by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (fillLight) 56.dp else 0.dp,
+            animationSpec = fillSpec,
+            label = "fillPadH"
+        )
+        val fillPadV by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (fillLight) 24.dp else 0.dp,
+            animationSpec = fillSpec,
+            label = "fillPadV"
+        )
+        val fillRadius by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (fillLight) 110.dp else 0.dp,
+            animationSpec = fillSpec,
+            label = "fillRadius"
+        )
+        val fillAlpha by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (fillLight) 1f else 0f,
+            animationSpec = androidx.compose.animation.core.tween(380),
+            label = "fillAlpha"
+        )
+        if (fillAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -471,7 +495,7 @@ fun CameraScreen(
                     .padding(top = 60.dp)
                     .fillMaxWidth()
                     .aspectRatio(previewAspect)
-                    .background(Color(0xFFFFF4E0))
+                    .background(Color(0xFFFFF4E0).copy(alpha = fillAlpha))
             )
         }
 
@@ -482,15 +506,8 @@ fun CameraScreen(
                 .padding(top = 60.dp)
                 .fillMaxWidth()
                 .aspectRatio(previewAspect)
-                .then(
-                    if (fillLight) {
-                        Modifier
-                            .padding(horizontal = 56.dp, vertical = 24.dp)
-                            .clip(RoundedCornerShape(110.dp))
-                    } else {
-                        Modifier
-                    }
-                )
+                .padding(horizontal = fillPadH, vertical = fillPadV)
+                .clip(RoundedCornerShape(fillRadius))
         ) {
             AndroidView(
                 factory = { previewView },

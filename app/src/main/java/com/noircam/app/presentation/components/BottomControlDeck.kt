@@ -133,7 +133,12 @@ fun BottomControlDeck(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        if (state.captureMode == CaptureMode.TIMELAPSE && !state.isRecording) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = state.captureMode == CaptureMode.TIMELAPSE && !state.isRecording,
+            enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(260)),
+            exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically(tween(200))
+        ) {
+            Column {
             ModeOptionChips(
                 options = TIME_LAPSE_SPEEDS,
                 selected = state.timeLapseSpeed,
@@ -141,9 +146,15 @@ fun BottomControlDeck(
                 onSelect = onSelectTimeLapseSpeed
             )
             Spacer(modifier = Modifier.height(10.dp))
+            }
         }
 
-        if (state.captureMode == CaptureMode.SLOMO && !state.isRecording) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = state.captureMode == CaptureMode.SLOMO && !state.isRecording,
+            enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(260)),
+            exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically(tween(200))
+        ) {
+            Column {
             ModeOptionChips(
                 options = spec.slowMoFpsOptions,
                 selected = state.slowMoFps,
@@ -151,14 +162,21 @@ fun BottomControlDeck(
                 onSelect = onSelectSlowMoFps
             )
             Spacer(modifier = Modifier.height(10.dp))
+            }
         }
 
-        if (state.showFilterStrip && !state.captureMode.isVideoUiMode) {
-            FilterStripBar(
-                selectedFilter = state.selectedFilter,
-                onSelectFilter = onSelectFilter
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+        androidx.compose.animation.AnimatedVisibility(
+            visible = state.showFilterStrip && !state.captureMode.isVideoUiMode,
+            enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(260)),
+            exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically(tween(200))
+        ) {
+            Column {
+                FilterStripBar(
+                    selectedFilter = state.selectedFilter,
+                    onSelectFilter = onSelectFilter
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
         }
 
         Column(
