@@ -14,6 +14,7 @@ object LiveClipBuilder {
 
     private const val PRE_ROLL_US = 1_500_000L
     private const val FRAME_GAP_US = 33_333L
+    private const val SLOW_FACTOR = 1.6
     private const val BUFFER_SIZE = 4 * 1024 * 1024
 
     fun build(
@@ -52,7 +53,7 @@ object LiveClipBuilder {
             copySamples(cur.first, muxer, track, buffer, info, offsetUs)
             muxer.stop()
             started = false
-            Result(output, offsetUs + pressOffsetUs)
+            Result(output, ((offsetUs + pressOffsetUs) * SLOW_FACTOR).toLong())
         } catch (_: Exception) {
             null
         } finally {
@@ -86,7 +87,7 @@ object LiveClipBuilder {
             } else {
                 0
             }
-            info.set(0, size, offsetUs + rel, flags)
+            info.set(0, size, ((offsetUs + rel) * SLOW_FACTOR).toLong(), flags)
             muxer.writeSampleData(track, buffer, info)
             last = rel
             extractor.advance()
