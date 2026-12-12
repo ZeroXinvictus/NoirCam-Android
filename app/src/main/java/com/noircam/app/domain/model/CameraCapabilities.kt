@@ -45,6 +45,7 @@ enum class VideoResolution(
 }
 
 enum class FrameRateOption(val fps: Int, val label: String) {
+    FPS_24(24, "24 fps"),
     FPS_30(30, "30 fps"),
     FPS_60(60, "60 fps")
 }
@@ -53,12 +54,19 @@ enum class CaptureMode(val label: String) {
     NIGHT("Malam"),
     DAYLIGHT("Siang"),
     AI_PHOTO("AI Foto"),
+    ULTRA("Ultra"),
     PHOTO("Foto"),
     VIDEO("Video"),
     SLOMO("Slo-Mo"),
     TIMELAPSE("Time-Lapse"),
     FOCUS("Fokus"),
     PRO("Pro")
+}
+
+enum class VideoBitrate(val label: String, val multiplier: Float) {
+    AUTO("Auto", 0f),
+    HIGH("Tinggi", 1f),
+    MAX("Maksimum", 1.6f)
 }
 
 enum class FlashOption(val label: String) {

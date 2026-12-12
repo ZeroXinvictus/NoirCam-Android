@@ -53,6 +53,7 @@ import com.noircam.app.domain.model.DeviceCapabilityReport
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FlashOption
 import com.noircam.app.domain.model.UltraWideSupportType
+import com.noircam.app.domain.model.VideoBitrate
 import com.noircam.app.domain.model.WhiteBalancePreset
 import com.noircam.app.domain.model.usesVideoPipeline
 import java.io.File
@@ -72,6 +73,7 @@ class CameraController(
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
     private var slowMotionMode = false
+    private var recordAudioEnabled = true
     private var timelapse: TimelapseRecorder? = null
     private val cachedReports = mutableMapOf<Boolean, DeviceCapabilityReport>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -260,7 +262,7 @@ class CameraController(
                     CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
                     Range(slowMoTarget, slowMoTarget)
                 )
-            } else if (state.captureMode == CaptureMode.VIDEO && state.selectedFrameRate.fps == 60 && fps60Unlocked) {
+            } else if (state.captureMode == CaptureMode.VIDEO && (state.selectedFrameRate.fps == 60 && fps60Unlocked)) {
                 previewInterop.setCaptureRequestOption(
                     CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
                     Range(60, 60)
@@ -273,9 +275,9 @@ class CameraController(
 
             val imageCaptureBuilder = ImageCapture.Builder()
                 .setResolutionSelector(photoResolutionSelector)
-                .setJpegQuality(if (state.highQualityPhoto) 100 else 92)
+                .setJpegQuality(if (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA) 100 else 92)
                 .setCaptureMode(
-                    if (state.highQualityPhoto) {
+                    if (state.highQualityPhoto || state.captureMode == CaptureMode.ULTRA) {
                         ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
                     } else {
                         ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
@@ -359,9 +361,21 @@ class CameraController(
                         FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)
                     )
 
-                    val recorder = Recorder.Builder()
+                    val recorderBuilder = Recorder.Builder()
                         .setQualitySelector(qualitySelector)
-                        .build()
+                    if (state.captureMode == CaptureMode.VIDEO && state.videoBitrate != VideoBitrate.AUTO) {
+                        val base = when (targetQuality) {
+                            Quality.UHD -> 40_000_000
+                            Quality.FHD -> 16_000_000
+                            else -> 8_000_000
+                        }
+                        val fpsScale = if (state.selectedFrameRate.fps >= 60) 1.5f else 1f
+                        recorderBuilder.setTargetVideoEncodingBitRate(
+                            (base * fpsScale * state.videoBitrate.multiplier).toInt()
+                        )
+                    }
+                    recordAudioEnabled = state.recordAudio
+                    val recorder = recorderBuilder.build()
 
                     val videoBuilder = VideoCapture.Builder(recorder)
                     if (state.stabilizationEnabled && eisUnlocked) {
@@ -372,7 +386,8 @@ class CameraController(
                     } else if (state.selectedFrameRate.fps == 60 && fps60Unlocked) {
                         videoBuilder.setTargetFrameRate(Range(60, 60))
                     } else {
-                        videoBuilder.setTargetFrameRate(Range(30, 30))
+                        val chosen = state.selectedFrameRate.fps.coerceAtMost(30)
+                        videoBuilder.setTargetFrameRate(Range(chosen, chosen))
                     }
 
                     val vidCapture = videoBuilder.build()
@@ -510,7 +525,7 @@ class CameraController(
 
         playSound(MediaActionSound.SHUTTER_CLICK)
         val spec = state.capabilityReport.spec
-        val useAi = state.captureMode == CaptureMode.AI_PHOTO || state.highQualityPhoto
+        val useAi = state.captureMode == CaptureMode.AI_PHOTO || state.captureMode == CaptureMode.ULTRA || state.highQualityPhoto
         val needsPostProcess = useAi ||
             state.selectedFilter != CameraFilter.ORIGINAL ||
             state.captureMode == CaptureMode.NIGHT ||
@@ -828,7 +843,7 @@ class CameraController(
         ) == PackageManager.PERMISSION_GRANTED
 
         val pending = vidCapture.output.prepareRecording(context, mediaStoreOutput).apply {
-            if (hasAudioPermission) {
+            if (hasAudioPermission && recordAudioEnabled) {
                 withAudioEnabled()
             }
         }

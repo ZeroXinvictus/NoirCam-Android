@@ -17,6 +17,7 @@ import com.noircam.app.domain.model.FocusPointUi
 import com.noircam.app.domain.model.FrameRateOption
 import com.noircam.app.domain.model.TimerOption
 import com.noircam.app.domain.model.UltraWideSupportType
+import com.noircam.app.domain.model.VideoBitrate
 import com.noircam.app.domain.model.VideoResolution
 import com.noircam.app.domain.model.WhiteBalancePreset
 import com.noircam.app.domain.model.supportsMode
@@ -238,6 +239,19 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
         _uiState.update { it.copy(selectedResolution = resolution) }
         showBanner("Resolusi video ${resolution.label}")
+    }
+
+    fun selectVideoBitrate(option: VideoBitrate) {
+        if (_uiState.value.isRecording) return
+        _uiState.update { it.copy(videoBitrate = option) }
+        showBanner("Bitrate video ${option.label}")
+    }
+
+    fun toggleRecordAudio() {
+        if (_uiState.value.isRecording) return
+        val next = !_uiState.value.recordAudio
+        _uiState.update { it.copy(recordAudio = next) }
+        showBanner(if (next) "Audio video aktif" else "Audio video mati")
     }
 
     fun selectFrameRate(option: FrameRateOption) {

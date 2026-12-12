@@ -33,6 +33,8 @@ data class CameraUiState(
     val horizonLevelEnabled: Boolean = true,
     val shutterSoundEnabled: Boolean = true,
     val slowMoFps: Int = 120,
+    val videoBitrate: com.noircam.app.domain.model.VideoBitrate = com.noircam.app.domain.model.VideoBitrate.AUTO,
+    val recordAudio: Boolean = true,
     val timeLapseSpeed: Int = 10,
     val zoomRatio: Float = 1.0f,
     val exposureIndex: Int = 0,

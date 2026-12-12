@@ -274,7 +274,9 @@ fun CameraScreen(
         uiState.livePhotoEnabled,
         uiState.hdrEnabled,
         uiState.highQualityPhoto,
-        uiState.slowMoFps
+        uiState.slowMoFps,
+        uiState.videoBitrate,
+        uiState.recordAudio
     ) {
         if (!cameraReady) return@LaunchedEffect
         controller.bindCamera(
@@ -465,6 +467,8 @@ fun CameraScreen(
                 onDismiss = { viewModel.setFeatureSheetVisible(false) },
                 onSelectResolution = viewModel::selectResolution,
                 onSelectFrameRate = viewModel::selectFrameRate,
+                onSelectVideoBitrate = viewModel::selectVideoBitrate,
+                onToggleRecordAudio = viewModel::toggleRecordAudio,
                 onToggleLivePhoto = viewModel::toggleLivePhoto,
                 onToggleStabilization = viewModel::toggleStabilization,
                 onToggleHdr = viewModel::toggleHdr,

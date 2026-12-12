@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.noircam.app.domain.model.CameraUiState
 import com.noircam.app.domain.model.FeatureKey
 import com.noircam.app.domain.model.FrameRateOption
+import com.noircam.app.domain.model.VideoBitrate
 import com.noircam.app.domain.model.VideoResolution
 import com.noircam.app.presentation.theme.NoirPalette
 
@@ -52,6 +53,8 @@ fun FeatureControlSheet(
     onDismiss: () -> Unit,
     onSelectResolution: (VideoResolution) -> Unit,
     onSelectFrameRate: (FrameRateOption) -> Unit,
+    onSelectVideoBitrate: (VideoBitrate) -> Unit,
+    onToggleRecordAudio: () -> Unit,
     onToggleLivePhoto: () -> Unit,
     onToggleStabilization: () -> Unit,
     onToggleHdr: () -> Unit,
@@ -152,8 +155,8 @@ fun FeatureControlSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FrameRateOption.entries.filter { it == FrameRateOption.FPS_30 || report.isUnlocked(FeatureKey.FPS_60) }.forEach { fps ->
-                    val unlocked = fps == FrameRateOption.FPS_30 || report.isUnlocked(FeatureKey.FPS_60)
+                FrameRateOption.entries.filter { it.fps < 60 || report.isUnlocked(FeatureKey.FPS_60) }.forEach { fps ->
+                    val unlocked = fps.fps < 60 || report.isUnlocked(FeatureKey.FPS_60)
                     val selected = state.selectedFrameRate == fps && unlocked
                     OptionCard(
                         label = fps.label,
@@ -163,6 +166,32 @@ fun FeatureControlSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SectionHeader("Bitrate & Audio Video")
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                VideoBitrate.entries.forEach { option ->
+                    OptionCard(
+                        label = option.label,
+                        isSelected = state.videoBitrate == option,
+                        isUnlocked = true,
+                        onClick = { onSelectVideoBitrate(option) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OptionCard(
+                    label = if (state.recordAudio) "Mic On" else "Mic Off",
+                    isSelected = state.recordAudio,
+                    isUnlocked = true,
+                    onClick = onToggleRecordAudio,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))

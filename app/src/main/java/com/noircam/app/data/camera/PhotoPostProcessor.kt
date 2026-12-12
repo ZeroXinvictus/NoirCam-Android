@@ -24,7 +24,7 @@ import java.util.Locale
 
 object PhotoPostProcessor {
 
-    private const val JPEG_QUALITY = 96
+    private const val JPEG_QUALITY = 97
 
     private val preservedExifTags = listOf(
         ExifInterface.TAG_DATETIME,
@@ -161,10 +161,10 @@ object PhotoPostProcessor {
             raw.recycle()
         }
 
-        val enhanced = if (useAiEnhancer || captureMode == CaptureMode.AI_PHOTO || captureMode == CaptureMode.NIGHT || captureMode == CaptureMode.DAYLIGHT) {
+        val enhanced = if (useAiEnhancer || captureMode == CaptureMode.AI_PHOTO || captureMode == CaptureMode.ULTRA || captureMode == CaptureMode.NIGHT || captureMode == CaptureMode.DAYLIGHT) {
             val result = AiPhotoEnhancer.enhance(
                 source = oriented,
-                strength = if (captureMode == CaptureMode.AI_PHOTO) 1.0f else 0.72f,
+                strength = if (captureMode == CaptureMode.AI_PHOTO) 1.0f else if (captureMode == CaptureMode.ULTRA) 1.15f else 0.72f,
                 nightLift = captureMode == CaptureMode.NIGHT && useSoftwareNightBoost,
                 daylightClarity = captureMode == CaptureMode.DAYLIGHT && useSoftwareDaylightBoost
             )
