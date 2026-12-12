@@ -14,7 +14,8 @@ object LiveClipBuilder {
 
     private const val PRE_ROLL_US = 1_500_000L
     private const val FRAME_GAP_US = 33_333L
-    private const val SLOW_FACTOR = 1.6
+    private const val SLOW_FACTOR_30 = 1.6
+    private const val SLOW_FACTOR_60 = 2.0
     private const val BUFFER_SIZE = 4 * 1024 * 1024
 
     fun build(
@@ -29,6 +30,7 @@ object LiveClipBuilder {
             previousDurationUs > 0L && needFromPrevious > 0L
 
         val cur = openVideo(current) ?: return null
+        val slowFactor = if (measureFps(current) >= 50f) SLOW_FACTOR_60 else SLOW_FACTOR_30
         val prev = if (usePrevious) openVideo(previous!!) else null
 
         var muxer: MediaMuxer? = null
@@ -47,13 +49,13 @@ object LiveClipBuilder {
             if (prev != null) {
                 val startUs = (previousDurationUs - needFromPrevious).coerceAtLeast(0L)
                 prev.first.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                offsetUs = copySamples(prev.first, muxer, track, buffer, info, 0L) + FRAME_GAP_US
+                offsetUs = copySamples(prev.first, muxer, track, buffer, info, 0L, slowFactor) + FRAME_GAP_US
             }
 
-            copySamples(cur.first, muxer, track, buffer, info, offsetUs)
+            copySamples(cur.first, muxer, track, buffer, info, offsetUs, slowFactor)
             muxer.stop()
             started = false
-            Result(output, ((offsetUs + pressOffsetUs) * SLOW_FACTOR).toLong())
+            Result(output, ((offsetUs + pressOffsetUs) * slowFactor).toLong())
         } catch (_: Exception) {
             null
         } finally {
@@ -70,7 +72,8 @@ object LiveClipBuilder {
         track: Int,
         buffer: ByteBuffer,
         info: MediaCodec.BufferInfo,
-        offsetUs: Long
+        offsetUs: Long,
+        slowFactor: Double
     ): Long {
         val firstPts = extractor.sampleTime
         if (firstPts < 0) return 0L
@@ -87,12 +90,44 @@ object LiveClipBuilder {
             } else {
                 0
             }
-            info.set(0, size, ((offsetUs + rel) * SLOW_FACTOR).toLong(), flags)
+            info.set(0, size, ((offsetUs + rel) * slowFactor).toLong(), flags)
             muxer.writeSampleData(track, buffer, info)
             last = rel
             extractor.advance()
         }
         return last
+    }
+
+    private fun measureFps(file: File): Float {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            var track = -1
+            for (i in 0 until extractor.trackCount) {
+                if (extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/")) {
+                    track = i
+                    break
+                }
+            }
+            if (track < 0) return 0f
+            extractor.selectTrack(track)
+            var count = 0
+            var first = -1L
+            var last = 0L
+            while (true) {
+                val t = extractor.sampleTime
+                if (t < 0) break
+                if (first < 0) first = t
+                last = t
+                count++
+                if (!extractor.advance()) break
+            }
+            if (count < 4 || last <= first) 0f else (count - 1) * 1_000_000f / (last - first)
+        } catch (_: Exception) {
+            0f
+        } finally {
+            runCatching { extractor.release() }
+        }
     }
 
     private fun openVideo(file: File): Pair<MediaExtractor, MediaFormat>? {

@@ -416,6 +416,9 @@ class CameraController(
                         .build()
 
                     val liveVideoBuilder = VideoCapture.Builder(liveRecorder)
+                    if (!safeMode && fps60Unlocked) {
+                        liveVideoBuilder.setTargetFrameRate(Range(30, 60))
+                    }
                     if (state.stabilizationEnabled && eisUnlocked) {
                         liveVideoBuilder.setVideoStabilizationEnabled(true)
                     }
