@@ -66,7 +66,7 @@ enum class CaptureMode(val label: String) {
 enum class VideoBitrate(val label: String, val multiplier: Float) {
     AUTO("Auto", 0f),
     HIGH("Tinggi", 1f),
-    MAX("Maksimum", 1.6f)
+    MAX("Maks", 1.6f)
 }
 
 enum class FlashOption(val label: String) {

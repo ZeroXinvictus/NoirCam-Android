@@ -34,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,11 @@ fun FeatureControlSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val report = state.capabilityReport
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val versionName = remember {
+        runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }
+            .getOrNull().orEmpty()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -125,14 +131,14 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Status fitur menyesuaikan dukungan perangkat secara otomatis.",
+                text = "Versi $versionName  |  Menyesuaikan perangkat",
                 style = MaterialTheme.typography.bodySmall,
                 color = NoirPalette.TextSecondary
             )
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SectionHeader("Resolusi Video")
+            SectionHeader("Resolusi")
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -153,7 +159,7 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            SectionHeader("Frame Rate Video")
+            SectionHeader("Frame rate")
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -174,7 +180,7 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            SectionHeader("Bitrate & Audio Video")
+            SectionHeader("Bitrate")
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -189,32 +195,35 @@ fun FeatureControlSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                OptionCard(
-                    label = if (state.recordAudio) "Mic On" else "Mic Off",
-                    isSelected = state.recordAudio,
-                    isUnlocked = true,
-                    onClick = onToggleRecordAudio,
-                    modifier = Modifier.weight(1f)
-                )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            FeatureSwitchCard(
+                title = "Audio Video",
+                subtitle = "Rekam suara saat merekam video",
+                isEnabled = state.recordAudio,
+                isUnlocked = true,
+                onClick = onToggleRecordAudio
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            SectionHeader("Kualitas Foto & Rasio")
+            SectionHeader("Foto")
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OptionCard(
-                    label = if (state.highQualityPhoto) "Foto HD Penuh" else "Shutter Cepat",
+                    label = if (state.highQualityPhoto) "HD Penuh" else "Cepat",
                     isSelected = state.highQualityPhoto,
                     isUnlocked = true,
                     onClick = onToggleHighQualityPhoto,
                     modifier = Modifier.weight(1f)
                 )
                 OptionCard(
-                    label = "Rasio ${state.aspectRatio.label}",
+                    label = state.aspectRatio.label,
                     isSelected = true,
                     isUnlocked = true,
                     onClick = onToggleAspectRatio,
@@ -224,13 +233,13 @@ fun FeatureControlSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SectionHeader("Fitur Kamera")
+            SectionHeader("Fitur")
             Spacer(modifier = Modifier.height(10.dp))
 
             if (report.isUnlocked(FeatureKey.LIVE_PHOTO)) {
                 FeatureSwitchCard(
-                    title = "Live Photo (3 Detik)",
-                    subtitle = "Foto HD dengan klip gerak 3 detik ala iPhone",
+                    title = "Live Photo",
+                    subtitle = "Foto dengan klip gerak singkat",
                     isEnabled = state.livePhotoEnabled,
                     isUnlocked = report.isUnlocked(FeatureKey.LIVE_PHOTO),
                     onClick = onToggleLivePhoto
@@ -245,7 +254,7 @@ fun FeatureControlSheet(
 
             if (anyStabUnlocked) {
                 FeatureSwitchCard(
-                    title = "Stabilisasi Video (OIS / EIS)",
+                    title = "Stabilisasi Video",
                     subtitle = buildString {
                         val modes = buildList {
                             if (report.isUnlocked(FeatureKey.OPTICAL_STABILIZATION)) add("OIS")
@@ -266,9 +275,9 @@ fun FeatureControlSheet(
                 FeatureSwitchCard(
                     title = "HDR Foto",
                     subtitle = if (report.spec.hasHardwareHdrExtension) {
-                        "Rentang dinamis tinggi via Hardware HDR"
+                        "Rentang dinamis tinggi dari hardware"
                     } else {
-                        "Rentang dinamis adaptif untuk detail lebih tajam"
+                        "Detail lebih kaya di area terang dan gelap"
                     },
                     isEnabled = state.hdrEnabled,
                     isUnlocked = true,
@@ -279,8 +288,8 @@ fun FeatureControlSheet(
             }
 
             FeatureSwitchCard(
-                title = "Grid Komposisi (3x3)",
-                subtitle = "Garis bantu framing untuk komposisi rapi",
+                title = "Grid",
+                subtitle = "Garis bantu komposisi 3x3",
                 isEnabled = state.gridEnabled,
                 isUnlocked = true,
                 onClick = onToggleGrid
@@ -290,8 +299,8 @@ fun FeatureControlSheet(
 
             if (report.isUnlocked(FeatureKey.GYRO_HORIZON)) {
                 FeatureSwitchCard(
-                    title = "Garis Horizon",
-                    subtitle = "Penunjuk kemiringan presisi di tengah layar",
+                    title = "Horizon",
+                    subtitle = "Penunjuk kemiringan kamera",
                     isEnabled = state.horizonLevelEnabled,
                     isUnlocked = report.isUnlocked(FeatureKey.GYRO_HORIZON),
                     onClick = onToggleHorizonLevel
@@ -301,8 +310,8 @@ fun FeatureControlSheet(
             }
 
             FeatureSwitchCard(
-                title = "Suara & Getar Shutter",
-                subtitle = "Bunyi klik dan getar halus saat mengambil foto",
+                title = "Suara Shutter",
+                subtitle = "Bunyi dan getar saat mengambil foto",
                 isEnabled = state.shutterSoundEnabled,
                 isUnlocked = true,
                 onClick = onToggleShutterSound
@@ -312,8 +321,8 @@ fun FeatureControlSheet(
 
             var screenMic by remember { mutableStateOf(true) }
             FeatureSwitchCard(
-                title = "Suara Sekitar (Mic)",
-                subtitle = "Rekam suara lingkungan saat rekam layar",
+                title = "Mic Rekam Layar",
+                subtitle = "Sertakan suara sekitar",
                 isEnabled = screenMic,
                 isUnlocked = true,
                 onClick = { screenMic = !screenMic }
@@ -322,7 +331,7 @@ fun FeatureControlSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             OptionCard(
-                label = "Mulai Rekam Layar (dengan bubble)",
+                label = "Mulai Rekam Layar",
                 isSelected = false,
                 isUnlocked = true,
                 onClick = { onStartScreenRecord(screenMic) },
@@ -333,7 +342,7 @@ fun FeatureControlSheet(
 
             FeatureSwitchCard(
                 title = "Mirror Kamera Depan",
-                subtitle = "Simpan foto selfie sesuai tampilan preview",
+                subtitle = "Simpan selfie sesuai preview",
                 isEnabled = state.mirrorFrontPhoto,
                 isUnlocked = true,
                 onClick = onToggleMirrorFront
@@ -348,8 +357,8 @@ fun FeatureControlSheet(
 private fun SectionHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
-        color = NoirPalette.TextPrimary
+        style = MaterialTheme.typography.labelLarge,
+        color = NoirPalette.TextSecondary
     )
 }
 
@@ -361,23 +370,29 @@ private fun OptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = when {
-        !isUnlocked -> NoirPalette.LockedSurface
-        isSelected -> NoirPalette.CameraAccent
-        else -> NoirPalette.SurfaceCard
-    }
-    val fg = when {
-        !isUnlocked -> NoirPalette.LockedText
-        isSelected -> NoirPalette.Background
-        else -> NoirPalette.TextPrimary
+    val shape = RoundedCornerShape(14.dp)
+    val fg by animateColorAsState(
+        targetValue = when {
+            !isUnlocked -> NoirPalette.LockedText
+            isSelected -> NoirPalette.CameraAccent
+            else -> NoirPalette.TextPrimary
+        },
+        label = "optionFg"
+    )
+    val edge = if (isSelected && isUnlocked) {
+        Brush.linearGradient(listOf(NoirPalette.CameraAccent, NoirPalette.CameraAccent.copy(alpha = 0.35f)))
+    } else {
+        NoirPalette.LiquidEdge
     }
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
+            .clip(shape)
+            .background(NoirPalette.LiquidTint, shape)
+            .background(NoirPalette.LiquidFill, shape)
+            .border(1.dp, edge, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 13.dp),
+            .padding(horizontal = 10.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -386,14 +401,16 @@ private fun OptionCard(
                 imageVector = Icons.Outlined.Lock,
                 contentDescription = "Terkunci",
                 tint = fg,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(13.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = fg
+            color = fg,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -406,24 +423,24 @@ private fun FeatureSwitchCard(
     isUnlocked: Boolean,
     onClick: () -> Unit
 ) {
-    val bg = if (isUnlocked) NoirPalette.SurfaceCard else NoirPalette.LockedSurface
-    val borderColor = if (isEnabled && isUnlocked) NoirPalette.CameraAccent else NoirPalette.BorderHairline
+    val shape = RoundedCornerShape(18.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+            .clip(shape)
+            .background(NoirPalette.LiquidTint, shape)
+            .background(NoirPalette.LiquidFill, shape)
+            .border(1.dp, NoirPalette.LiquidEdge, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = if (isUnlocked) NoirPalette.TextPrimary else NoirPalette.LockedText
             )
             Spacer(modifier = Modifier.height(2.dp))
