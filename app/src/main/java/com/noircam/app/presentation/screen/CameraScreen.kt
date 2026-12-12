@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -182,7 +184,27 @@ fun CameraScreen(
             .onFailure { viewModel.showBanner("Perangkat tidak mendukung rekam layar.") }
     }
 
+    val fillLight = uiState.isFrontCamera &&
+        !uiState.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT) &&
+        uiState.flashOption == com.noircam.app.domain.model.FlashOption.ON &&
+        !uiState.captureMode.isVideoUiMode
+
     val flashScope = rememberCoroutineScope()
+    DisposableEffect(fillLight) {
+        val window = (context as? android.app.Activity)?.window
+        if (window != null && fillLight) {
+            val lp = window.attributes
+            lp.screenBrightness = 1f
+            window.attributes = lp
+        }
+        onDispose {
+            if (window != null) {
+                val lp = window.attributes
+                lp.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = lp
+            }
+        }
+    }
     var screenFlashOn by remember { mutableStateOf(false) }
 
     fun setScreenBrightness(full: Boolean) {
@@ -222,7 +244,7 @@ fun CameraScreen(
             com.noircam.app.domain.model.FlashOption.AUTO -> previewIsDark()
             else -> false
         }
-        if (!frontNoHardwareFlash || !wantsFlash || current.captureMode.isVideoUiMode) {
+        if (!frontNoHardwareFlash || !wantsFlash || current.captureMode.isVideoUiMode || fillLight) {
             shoot()
             return
         }
@@ -441,6 +463,18 @@ fun CameraScreen(
             9f / 16f
         }
 
+        if (fillLight) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 60.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(previewAspect)
+                    .background(Color(0xFFFFF4E0))
+            )
+        }
+
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -448,6 +482,15 @@ fun CameraScreen(
                 .padding(top = 60.dp)
                 .fillMaxWidth()
                 .aspectRatio(previewAspect)
+                .then(
+                    if (fillLight) {
+                        Modifier
+                            .padding(horizontal = 56.dp, vertical = 24.dp)
+                            .clip(RoundedCornerShape(110.dp))
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             AndroidView(
                 factory = { previewView },
