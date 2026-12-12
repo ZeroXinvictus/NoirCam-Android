@@ -135,6 +135,49 @@ fun CameraScreen(
         }
     }
 
+    var pendingScreenMic by remember { mutableStateOf(true) }
+    val projectionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            com.noircam.app.data.screenrec.ScreenRecordService.start(
+                context,
+                result.resultCode,
+                data,
+                pendingScreenMic
+            )
+            (context as? android.app.Activity)?.moveTaskToBack(true)
+        } else {
+            viewModel.showBanner("Izin rekam layar ditolak.")
+        }
+    }
+
+    fun startScreenRecord(mic: Boolean) {
+        viewModel.setFeatureSheetVisible(false)
+        if (com.noircam.app.data.screenrec.ScreenRecordService.running) {
+            com.noircam.app.data.screenrec.ScreenRecordService.stop(context)
+            return
+        }
+        if (!android.provider.Settings.canDrawOverlays(context)) {
+            viewModel.showBanner("Izinkan 'Tampil di atas aplikasi lain' lalu coba lagi.")
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:${context.packageName}")
+                    )
+                )
+            }
+            return
+        }
+        pendingScreenMic = mic
+        val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
+            as android.media.projection.MediaProjectionManager
+        runCatching { projectionLauncher.launch(manager.createScreenCaptureIntent()) }
+            .onFailure { viewModel.showBanner("Perangkat tidak mendukung rekam layar.") }
+    }
+
     fun executeCaptureAction() {
         val current = viewModel.uiState.value
         if (current.shutterSoundEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -478,6 +521,7 @@ fun CameraScreen(
                 onToggleGrid = viewModel::toggleGrid,
                 onToggleHorizonLevel = viewModel::toggleHorizonLevel,
                 onToggleShutterSound = viewModel::toggleShutterSound,
+                onStartScreenRecord = { startScreenRecord(it) },
                 onOpenInspector = { viewModel.setInspectorSheetVisible(true) }
             )
         }

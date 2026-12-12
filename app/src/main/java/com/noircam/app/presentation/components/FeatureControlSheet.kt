@@ -35,6 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +67,7 @@ fun FeatureControlSheet(
     onToggleGrid: () -> Unit,
     onToggleHorizonLevel: () -> Unit,
     onToggleShutterSound: () -> Unit,
+    onStartScreenRecord: (Boolean) -> Unit,
     onOpenInspector: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -302,6 +306,27 @@ fun FeatureControlSheet(
                 isEnabled = state.shutterSoundEnabled,
                 isUnlocked = true,
                 onClick = onToggleShutterSound
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            var screenMic by remember { mutableStateOf(true) }
+            FeatureSwitchCard(
+                title = "Suara Sekitar (Mic)",
+                subtitle = "Rekam suara lingkungan saat rekam layar",
+                isEnabled = screenMic,
+                isUnlocked = true,
+                onClick = { screenMic = !screenMic }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OptionCard(
+                label = "Mulai Rekam Layar (dengan bubble)",
+                isSelected = false,
+                isUnlocked = true,
+                onClick = { onStartScreenRecord(screenMic) },
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(8.dp))
