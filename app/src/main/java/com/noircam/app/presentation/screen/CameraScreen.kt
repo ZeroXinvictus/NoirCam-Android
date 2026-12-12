@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -178,6 +182,61 @@ fun CameraScreen(
             .onFailure { viewModel.showBanner("Perangkat tidak mendukung rekam layar.") }
     }
 
+    val flashScope = rememberCoroutineScope()
+    var screenFlashOn by remember { mutableStateOf(false) }
+
+    fun setScreenBrightness(full: Boolean) {
+        val window = (context as? android.app.Activity)?.window ?: return
+        val lp = window.attributes
+        lp.screenBrightness = if (full) 1f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = lp
+    }
+
+    fun previewIsDark(): Boolean {
+        val bmp = runCatching { previewView.bitmap }.getOrNull() ?: return true
+        var sum = 0L
+        var count = 0
+        val stepX = maxOf(1, bmp.width / 24)
+        val stepY = maxOf(1, bmp.height / 24)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                val c = bmp.getPixel(x, y)
+                sum += (77 * ((c shr 16) and 0xFF) + 150 * ((c shr 8) and 0xFF) + 29 * (c and 0xFF)) shr 8
+                count++
+                x += stepX
+            }
+            y += stepY
+        }
+        bmp.recycle()
+        return count == 0 || sum / count < 70
+    }
+
+    fun shootWithScreenFlash(shoot: () -> Unit) {
+        val current = viewModel.uiState.value
+        val frontNoHardwareFlash = current.isFrontCamera &&
+            !current.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT)
+        val wantsFlash = when (current.flashOption) {
+            com.noircam.app.domain.model.FlashOption.ON -> true
+            com.noircam.app.domain.model.FlashOption.AUTO -> previewIsDark()
+            else -> false
+        }
+        if (!frontNoHardwareFlash || !wantsFlash || current.captureMode.isVideoUiMode) {
+            shoot()
+            return
+        }
+        screenFlashOn = true
+        setScreenBrightness(true)
+        flashScope.launch {
+            delay(380)
+            shoot()
+            delay(450)
+            screenFlashOn = false
+            setScreenBrightness(false)
+        }
+    }
+
     fun executeCaptureAction() {
         val current = viewModel.uiState.value
         if (current.shutterSoundEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -253,7 +312,7 @@ fun CameraScreen(
         if (uiState.captureMode.isVideoUiMode) {
             executeCaptureAction()
         } else {
-            viewModel.startTimerCountdown { executeCaptureAction() }
+            viewModel.startTimerCountdown { shootWithScreenFlash { executeCaptureAction() } }
         }
     }
 
@@ -440,6 +499,14 @@ fun CameraScreen(
         TimerCountdownOverlay(seconds = uiState.timerCountdownSec)
 
         ShutterFlashOverlay(flashTick = uiState.shutterFlashTick)
+
+        if (screenFlashOn) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFFFF4E0))
+            )
+        }
 
         TopControlBar(
             state = uiState,

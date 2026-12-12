@@ -355,7 +355,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cycleFlash() {
-        if (!_uiState.value.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT)) {
+        if (!_uiState.value.capabilityReport.isUnlocked(FeatureKey.FLASH_UNIT) && !_uiState.value.isFrontCamera) {
             showLockedNotice(FeatureKey.FLASH_UNIT)
             return
         }

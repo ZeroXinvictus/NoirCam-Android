@@ -78,7 +78,7 @@ fun TopControlBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (flashUnlocked) {
+        if (flashUnlocked || state.isFrontCamera) {
             GlassIconButton(
                 filled = false,
                 icon = flashIcon,
