@@ -66,12 +66,12 @@ fun ShutterFlashOverlay(flashTick: Long) {
     LaunchedEffect(flashTick) {
         if (flashTick > 0L) {
             visible = true
-            delay(70)
+            delay(55)
             visible = false
         }
     }
     val alpha by animateFloatAsState(
-        targetValue = if (visible) 0.62f else 0f,
+        targetValue = if (visible) 0.28f else 0f,
         animationSpec = tween(durationMillis = if (visible) 40 else 160),
         label = "shutterFlashAlpha"
     )

@@ -176,7 +176,7 @@ fun CameraScreen(
                 viewModel.setCapturingLivePhoto(true)
                 controller.captureLivePhoto(
                     state = current,
-                    onStillCapturedFlash = { viewModel.triggerShutterFlash() },
+                    onStillCapturedFlash = { },
                     onSaved = { uri -> viewModel.onMediaSaved(uri, isVideo = false, isLivePhoto = true) },
                     onError = { err ->
                         viewModel.setCapturingLivePhoto(false)

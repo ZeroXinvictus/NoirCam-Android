@@ -73,11 +73,10 @@ fun TopControlBar(
     ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
             .glass(PillShape)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (flashUnlocked) {
             GlassIconButton(
